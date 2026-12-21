@@ -21,7 +21,7 @@ metadata:
 
 ## 前提
 
-- 設定ディレクトリは `~/.config/opencode` である。`XDG_CONFIG_HOME` で移動されていれば、移動先を見る。Windows では `~` をユーザープロファイル（`%USERPROFILE%`）に読み替える。
+- 設定ディレクトリは `~/.config/opencode` である。`XDG_CONFIG_HOME` で移動されていれば、移動先（`$XDG_CONFIG_HOME/opencode`）を見る。Windows では `~` をユーザープロファイル（`%USERPROFILE%`）に読み替える。
 - `OPENCODE_CONFIG_DIR` が設定されていれば、扱いが系列で違う。1.x は追加の設定ディレクトリとして読み、`~/.config/opencode` も読む。2.x は `~/.config/opencode` の代わりにそこを読む。
 - 設定ファイルの名前は系列で違う。1.x は `config.json`・`opencode.json`・`opencode.jsonc` で、後ろのものほど優先される。2.x は `opencode.json`・`opencode.jsonc` で、`opencode.jsonc` が優先される。存在するものを読む。
 - 設定ファイルはコメントや末尾カンマを含むことがある。厳格な JSON パーサで読めなくても異常ではない。
@@ -33,7 +33,7 @@ metadata:
 OpenCode には 1.x と 2.x の系列があり、プラグインの扱いが違う。系列は次の順で決める。
 
 1. 自分が使えるツールの名前を見る。サブエージェントを起動するツールが `subagent`、シェルのツールが `shell` なら 2.x である。`task`・`bash` なら 1.x である。
-2. シェルで `opencode plugin --help` を実行し、サブコマンドに `check` と `update` があるかを見る。あれば 2.x、無ければ 1.x である。2.x は 2.0.0 からこの2つを持つ。
+2. シェルで `opencode plugin --help` を実行し、サブコマンドに `check` と `update` があるかを見る。あれば 2.x、無ければ 1.x である。2.x は 2.0.0 からこの2つを持つ。`opencode` が PATH に無いとき（コマンドが見つからない）は、2 を判定に使わず、1 だけで決める。
 3. 1 と 2 が合えば、その系列の手順へ進む。合わないときは、実行中の OpenCode と、シェルの PATH にある `opencode` が別の版である。どちらを対象にするかを利用者に尋ねる。
 
 ### キャッシュの場所
