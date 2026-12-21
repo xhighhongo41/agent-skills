@@ -12,6 +12,7 @@ the script has to work on both.
 from __future__ import annotations
 
 import os
+import select
 import shutil
 import subprocess
 import time
@@ -30,6 +31,9 @@ UV_COMMAND = ["uv", "run", "--quiet", "--with", "pyyaml", "--with", "pytest", "p
 
 #: Upper bound for any single run; a hang beyond it fails the test.
 RUN_TIMEOUT = 30
+
+#: How long a process the script should have stopped may take to disappear.
+STOPPED_GRACE = 5
 
 
 def _bash_interpreters() -> list[str]:
@@ -78,11 +82,13 @@ def _source(
     bin_dir: Path,
     *modules: str,
     timeout: str | None = None,
+    pass_fds: tuple[int, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """Source the script under ``set -euo pipefail`` and print ``python_cmd`` one word per line.
 
     The trailing ``after-source`` line shows that the caller kept running after
-    the script returned.
+    the script returned. ``pass_fds`` stay open in bash and in every process it
+    starts.
     """
     env = {"PATH": str(bin_dir)}
     if timeout is not None:
@@ -101,7 +107,18 @@ def _source(
         env=env,
         check=False,
         timeout=RUN_TIMEOUT,
+        pass_fds=pass_fds,
     )
+
+
+def _no_process_holds(read_fd: int) -> bool:
+    """Tell whether every process holding the write end of the pipe has gone.
+
+    The read end reports end-of-file only once no process has the write end
+    open, so this sees a survivor however far it got before it was signalled.
+    """
+    readable, _, _ = select.select([read_fd], [], [], STOPPED_GRACE)
+    return bool(readable) and os.read(read_fd, 1) == b""
 
 
 # --------------------------------------------------------------------------- #
@@ -167,12 +184,21 @@ def test_single_module_is_imported(tmp_path: Path, bash: str) -> None:
 @pytest.mark.parametrize("timeout", ["0.5", "1"], ids=["fractional", "integer"])
 def test_python3_that_hangs_is_stopped(tmp_path: Path, bash: str, timeout: str) -> None:
     bin_dir = _make_bin(tmp_path)
-    pid_file = tmp_path / "python3-pid"
-    _write_executable(bin_dir / "python3", f"echo $$ > '{pid_file}'\nexec sleep 30\n", bash)
-
-    started = time.monotonic()
-    result = _source(bash, bin_dir, "yaml", "pytest", timeout=timeout)
-    elapsed = time.monotonic() - started
+    _write_executable(bin_dir / "python3", "exec sleep 30\n", bash)
+    # The fake python3 inherits the write end. Having it record its own process
+    # ID instead would depend on it starting within the limit, which a busy
+    # machine does not guarantee.
+    read_fd, write_fd = os.pipe()
+    try:
+        started = time.monotonic()
+        result = _source(bash, bin_dir, "yaml", "pytest", timeout=timeout, pass_fds=(write_fd,))
+        elapsed = time.monotonic() - started
+    finally:
+        os.close(write_fd)
+    try:
+        stopped = _no_process_holds(read_fd)
+    finally:
+        os.close(read_fd)
 
     assert result.returncode == 1
     assert "after-source" not in result.stdout
@@ -181,9 +207,7 @@ def test_python3_that_hangs_is_stopped(tmp_path: Path, bash: str, timeout: str) 
     assert "did not respond" in result.stderr
     assert "uv" in result.stderr
     assert elapsed < float(timeout) + 5, f"took {elapsed:.1f}s with a {timeout}s limit"
-    pid = int(pid_file.read_text(encoding="utf-8").strip())
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+    assert stopped, "the python3 that did not respond is still running"
 
 
 def test_python3_that_cannot_import_is_rejected(tmp_path: Path, bash: str) -> None:
