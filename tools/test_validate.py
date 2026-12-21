@@ -1887,7 +1887,7 @@ def test_v18_malformed_group_is_rejected(build: Any) -> None:
 
 
 def test_v18_registered_groups_cover_the_shared_passages() -> None:
-    """The default table registers the four passages the skills share."""
+    """The default table registers the passages the skills share."""
     version_skills = (
         "version-start/SKILL.md",
         "version-implement/SKILL.md",
@@ -1903,6 +1903,14 @@ def test_v18_registered_groups_cover_the_shared_passages() -> None:
         frozenset(
             (None, f"{skill}/references/contents.md")
             for skill in ("skill-sync", "register-external-skill")
+        ),
+        frozenset(
+            ("### キャッシュの場所", f"{skill}/SKILL.md")
+            for skill in ("plugin-update-check", "plugin-update-apply")
+        ),
+        frozenset(
+            ("### OpenCode の版の見分け方", f"{skill}/SKILL.md")
+            for skill in ("plugin-update-check", "plugin-update-apply")
         ),
     }
     registered = {
