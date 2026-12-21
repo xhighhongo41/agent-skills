@@ -1,0 +1,4 @@
+interface:
+  display_name: "コンペティション"
+  short_description: "独立に作らせて最も優れた成果を採る"
+  default_prompt: "$competition を使って、要求仕様と評価基準を確定し、複数のエージェントに独立して作らせる競技を準備してください。"

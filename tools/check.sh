@@ -14,7 +14,7 @@ cd "$repo_root"
 # Number of skills this version ships. Stated here rather than left at the
 # default of 1 so that a skill folder disappearing fails the build instead of
 # quietly shrinking the release.
-expected_skills=14
+expected_skills=15
 
 # Use uv when it is on PATH: it resolves the dependencies into a throwaway
 # environment without installing anything into the user's Python, and it avoids
