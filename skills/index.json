@@ -20,14 +20,14 @@
     },
     {
       "name": "council",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "compatibility": "opencode",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "1903c9a1ca6e44df34d9bcc652442d2187179fb760fdeb3225e23c1e10958712",
+        "SKILL.md": "d349a52cf9d6d6a4e7064c9ed793006281a91a4f95dc601c005d111f22f84d80",
         "agents/openai.yaml": "4dc4ab51a2712cb59a6abcb0ece783f73c1029a523c6771913fd885f53272daa"
       }
     },
