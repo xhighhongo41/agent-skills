@@ -157,49 +157,49 @@
     },
     {
       "name": "test-driven-development",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "b07caf0b921c326cd9e7a24fd387c2ba4bc475da61ca6b19e45c78fc5f9457c0",
+        "SKILL.md": "10870a03e320801ede6a5b1e3c6d880c42aec8631de485bc100a66f6652147b4",
         "agents/openai.yaml": "114579b17abd70c2712909e30aa8bc5ba959b01c35b41f1668640bef5c131d9e"
       }
     },
     {
       "name": "version-implement",
-      "version": "1.4.0",
-      "files": [
-        "SKILL.md",
-        "agents/openai.yaml"
-      ],
-      "sha256": {
-        "SKILL.md": "c6e38d6754699e922c0c5d60ad9450b881dc418ddc3711997c9f54dab7b5c231",
-        "agents/openai.yaml": "11167715337b9764241ef0243436f04007529b06d71e9b38797c1a16679d31de"
-      }
-    },
-    {
-      "name": "version-release",
       "version": "1.5.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "8607feaf54e6d3946125d78b3abc4771a59046c5b6edc3648325447517e8a67c",
-        "agents/openai.yaml": "c6577ff1428abf5755a4eca75cccf0f925fc9311cbf073668f4cf5303b41781d"
+        "SKILL.md": "6b865df190ae08b3a0d7712e37c248d895aa79d63574deaed7edb5a5d8607f72",
+        "agents/openai.yaml": "11167715337b9764241ef0243436f04007529b06d71e9b38797c1a16679d31de"
       }
     },
     {
-      "name": "version-start",
+      "name": "version-release",
       "version": "1.6.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "3be8872dc4dbc9f2a38b33052c0c8fc5ab7179b5d9df5a0c6b4644b392eb5481",
+        "SKILL.md": "1b9b599db853ca0c6c3805ca5194063d14e94dd2eab2f7026896f157105c39fd",
+        "agents/openai.yaml": "c6577ff1428abf5755a4eca75cccf0f925fc9311cbf073668f4cf5303b41781d"
+      }
+    },
+    {
+      "name": "version-start",
+      "version": "1.7.0",
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml"
+      ],
+      "sha256": {
+        "SKILL.md": "7a319118cbe8c0cf84477ee97489028679b9d93a5696251898c8203fd4e0e0ae",
         "agents/openai.yaml": "d4be996a0557dff56b3492880b58aa598fc2f244491f3abbbf88cc8ec012ec03"
       }
     }
