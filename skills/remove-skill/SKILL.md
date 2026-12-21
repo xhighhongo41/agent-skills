@@ -3,14 +3,14 @@ name: remove-skill
 description: "導入済みのスキルを自エージェントのスキル置き場から削除するスキル。引数のスキル名(省略時は一覧から選択)の置き場・由来・版と内訳を示して確認を得てから、付属物・取得した参照物・キャッシュ・一時ファイルを含めてフォルダごと削除し、残っていないことを確かめる。必要・不要の設定も整合させる。他エージェントの置き場、互換読み込み先、配布キャッシュ、プラグイン機構の管理下にあるものは削除せず正規の手段を案内する。"
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # remove-skill: 導入済みスキルを自エージェントから削除する
 
-> **skill version**: 1.2.0
+> **skill version**: 1.3.0
 
-セッション内で初めて本スキルを使用するときは「remove-skill スキル v1.2.0 を使用します」と宣言する。
+セッション内で初めて本スキルを使用するときは「remove-skill スキル v1.3.0 を使用します」と宣言する。
 
 `skill-sync` も `register-external-skill` もスキルを消さない。消すのは本スキルだけの役目である。消す前に何を消すかを示して確認を取り、消すのは自エージェントの置き場にあるものだけとする。
 
@@ -44,8 +44,8 @@ metadata:
 |---|---|
 | 他のエージェントの置き場（互換読み込みで見えている） | そのエージェント上で本スキルを実行する |
 | 共通の置き場 `~/.agents/skills/`（Codex と OpenCode が読む） | どのエージェントの持ち物でもないので、利用者が明示的に指示した場合だけ消す |
-| プラグイン機構の管理下（Claude Code の `~/.claude/plugins/` 配下など） | プラグイン機構のコマンドでプラグインを外す |
-| 配布経路のキャッシュ（OpenCode の `~/.cache/opencode/skills/` など） | 配布元の設定から外し、機構に取り直させる |
+| プラグイン機構の管理下（Claude Code の `~/.claude/plugins/` 配下、Codex の `~/.codex/plugins/cache/` 配下など） | プラグイン機構のコマンドでプラグインを外す |
+| 配布経路のキャッシュ（OpenCode の、1.x は `~/.cache/opencode/skills/<スキル名>/`、2.x は `~/.cache/opencode/skills/<配布元ごとのディレクトリ>/<スキル名>/` など） | 配布元の設定から外し、機構に取り直させる |
 | 作業中のリポジトリ配下（プロジェクトスコープ） | リポジトリの持ち物なので、利用者が明示的に指示した場合だけ消す |
 
 名前が見つからなければ、近い名前の候補を示して確認する。
@@ -106,9 +106,13 @@ metadata:
 |---|---|---|---|
 | Claude Code | `~/.claude/skills/` | `claude-code` | `CLAUDE_CONFIG_DIR` |
 | OpenAI Codex | `~/.codex/skills/`（書き込み先）。`~/.agents/skills/` も読む（下記） | `codex` | `CODEX_HOME` |
-| OpenCode | `~/.config/opencode/skills/` | `opencode` | `XDG_CONFIG_HOME` / `OPENCODE_CONFIG_DIR` |
+| OpenCode | `~/.config/opencode/skills/` | `opencode` | `XDG_CONFIG_HOME` / `OPENCODE_CONFIG_DIR`（2.x は置き換え、1.x は追加の場所。下記） |
 
-`~/.agents/skills/` は Codex と OpenCode が読む共通の置き場であり、どのエージェントの書き込み先でもない。そこにあるスキルは自分から見えているが、利用者が明示的に指示した場合を除き、書き込まず、削除もしない。Codex の現行の公式文書はユーザースコープとして `~/.agents/skills/` だけを挙げる。`~/.codex/skills/` は実機で読まれているので書き込み先はこちらに据え置き、Codex がこれを読まなくなったら移す。Codex 同梱の `skill-installer` の既定の導入先は未確認である。
+`~/.agents/skills/` は Codex と OpenCode が読む共通の置き場であり、どのエージェントの書き込み先でもない。そこにあるスキルは自分から見えているが、利用者が明示的に指示した場合を除き、書き込まず、削除もしない。Codex の現行の公式文書はユーザースコープとして `~/.agents/skills/` だけを挙げる。ソースは従来の場所 `~/.codex/skills/`（`$CODEX_HOME/skills/`）を非推奨としつつ読み続けている（`rust-v0.179.0` で確認）。書き込み先は `~/.codex/skills/` に据え置き、Codex がこれを読まなくなったら移す。Codex 同梱の `skill-installer` の既定の導入先は `$CODEX_HOME/skills/` である。
+
+OpenCode の `OPENCODE_CONFIG_DIR` は、2.x では全体の設定ディレクトリ（`~/.config/opencode`）を置き換え、スキルも置き換えた先で探す。1.x では追加の設定ディレクトリとして読み、`~/.config/opencode` も引き続き読む（スキルも両方で探す）。この変数が設定されているとき、自分の置き場は、2.x では置き換えた先の `skills/`、1.x では変数が無いときと同じ場所である（1.x では、変数の先の `skill/`・`skills/` にあるスキルも自分の置き場のものとして扱う）。系列は起動ツールの名前で見分ける（1.x は `task`・`bash`、2.x は `subagent`・`shell`）。見分けられないときは、置き場を利用者に確かめる。
+
+配布キャッシュ: OpenCode が配布元から取得したスキルは、1.x は `<キャッシュ>/skills/<スキル名>/`、2.x は `<キャッシュ>/skills/<配布元ごとのディレクトリ>/<スキル名>/` に置かれる（`<キャッシュ>` は `XDG_CACHE_HOME` または `~/.cache` の下の `opencode`）。Codex のプラグイン経由のスキルは `$CODEX_HOME/plugins/cache/<マーケットプレイス>/<プラグイン>/<版>/skills/` に置かれ、プラグイン機構が管理する。どちらも機構の管理下であり、書き込まず、削除もしない。
 
 Windows では `~` をユーザープロファイル（`%USERPROFILE%`）に読み替える。
 

@@ -3,14 +3,14 @@ name: register-external-skill
 description: "他者のリポジトリで公開されているスキルを自エージェントに取り込んで手元管理するスキル。引数のリポジトリを取得して導入可能なスキルを列挙し、自エージェントの対象外を明示したうえで選ばれたものだけを自エージェントのスキル置き場に配置する。配置の前に内容を監査して懸念を報告する。frontmatterが無い・不整合なときはfrontmatterだけを補い本文は変えない。導入元と取得時点の要約値をmetadataに、付属ファイルの一覧と要約値をスキルのフォルダ内に記録し、以後の更新確認はskill-syncが行う。"
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # register-external-skill: 他者のリポジトリのスキルを取り込む
 
-> **skill version**: 1.2.0
+> **skill version**: 1.3.0
 
-セッション内で初めて本スキルを使用するときは「register-external-skill スキル v1.2.0 を使用します」と宣言する。
+セッション内で初めて本スキルを使用するときは「register-external-skill スキル v1.3.0 を使用します」と宣言する。
 
 他者が公開しているスキルを、自エージェントに「お気に入り」として取り込み、以後は `skill-sync` で更新を確認できるようにするための手順書である。
 本スキルが行うのは取得・列挙・対象判定・選択・frontmatter の補い・監査・配置・由来の記録までで、更新の確認と適用は `skill-sync`、削除は `remove-skill` が担う。
@@ -53,6 +53,7 @@ metadata:
 | `origin-digest` | 上流 `SKILL.md` の**本文**の要約値。`sha256:` に続けて64桁 |
 | `origin-fetched` | 取得日（`YYYY-MM-DD`） |
 
+- frontmatter へ書き戻すときの書式は、次のとおりとする。キーは引用符で囲まない。値は常に二重引用符で囲む（日付や、数字だけのコミット ID が、文字列以外の型に読まれないようにするため）。由来のキーは、表の順に `metadata` の末尾へ足す。既にあるキーは位置を変えず、値だけを書き換える。上流の frontmatter にあるキーの並びは保つ。
 - **要約値の計算**: 本文は閉じ `---` の次の行以降（frontmatter が無ければ全文）。改行を LF に揃え、末尾の改行を1つにした UTF-8 のバイト列の SHA-256（`shasum -a 256` または `hashlib`。16進は小文字）。
   frontmatter を含めないのは、手元の frontmatter が本スキルで補われることがあるためである。`skill-sync` も同じ規則で計算する（直すときは両方を同時に直す）。
 - 自エージェントの判別とスキルの置き場は、末尾の「既知のエージェントのスキルディレクトリ」の表で引く。表は `skill-sync` と同じ行を持ち、直すときは3つを同時に直す。
@@ -150,9 +151,13 @@ GitHub でもそれ以外のホスティングサービスでも、ローカル�
 |---|---|---|---|
 | Claude Code | `~/.claude/skills/` | `claude-code` | `CLAUDE_CONFIG_DIR` |
 | OpenAI Codex | `~/.codex/skills/`（書き込み先）。`~/.agents/skills/` も読む（下記） | `codex` | `CODEX_HOME` |
-| OpenCode | `~/.config/opencode/skills/` | `opencode` | `XDG_CONFIG_HOME` / `OPENCODE_CONFIG_DIR` |
+| OpenCode | `~/.config/opencode/skills/` | `opencode` | `XDG_CONFIG_HOME` / `OPENCODE_CONFIG_DIR`（2.x は置き換え、1.x は追加の場所。下記） |
 
-`~/.agents/skills/` は Codex と OpenCode が読む共通の置き場であり、どのエージェントの書き込み先でもない。そこにあるスキルは自分から見えているが、利用者が明示的に指示した場合を除き、書き込まず、削除もしない。Codex の現行の公式文書はユーザースコープとして `~/.agents/skills/` だけを挙げる。`~/.codex/skills/` は実機で読まれているので書き込み先はこちらに据え置き、Codex がこれを読まなくなったら移す。Codex 同梱の `skill-installer` の既定の導入先は未確認である。
+`~/.agents/skills/` は Codex と OpenCode が読む共通の置き場であり、どのエージェントの書き込み先でもない。そこにあるスキルは自分から見えているが、利用者が明示的に指示した場合を除き、書き込まず、削除もしない。Codex の現行の公式文書はユーザースコープとして `~/.agents/skills/` だけを挙げる。ソースは従来の場所 `~/.codex/skills/`（`$CODEX_HOME/skills/`）を非推奨としつつ読み続けている（`rust-v0.179.0` で確認）。書き込み先は `~/.codex/skills/` に据え置き、Codex がこれを読まなくなったら移す。Codex 同梱の `skill-installer` の既定の導入先は `$CODEX_HOME/skills/` である。
+
+OpenCode の `OPENCODE_CONFIG_DIR` は、2.x では全体の設定ディレクトリ（`~/.config/opencode`）を置き換え、スキルも置き換えた先で探す。1.x では追加の設定ディレクトリとして読み、`~/.config/opencode` も引き続き読む（スキルも両方で探す）。この変数が設定されているとき、自分の置き場は、2.x では置き換えた先の `skills/`、1.x では変数が無いときと同じ場所である（1.x では、変数の先の `skill/`・`skills/` にあるスキルも自分の置き場のものとして扱う）。系列は起動ツールの名前で見分ける（1.x は `task`・`bash`、2.x は `subagent`・`shell`）。見分けられないときは、置き場を利用者に確かめる。
+
+配布キャッシュ: OpenCode が配布元から取得したスキルは、1.x は `<キャッシュ>/skills/<スキル名>/`、2.x は `<キャッシュ>/skills/<配布元ごとのディレクトリ>/<スキル名>/` に置かれる（`<キャッシュ>` は `XDG_CACHE_HOME` または `~/.cache` の下の `opencode`）。Codex のプラグイン経由のスキルは `$CODEX_HOME/plugins/cache/<マーケットプレイス>/<プラグイン>/<版>/skills/` に置かれ、プラグイン機構が管理する。どちらも機構の管理下であり、書き込まず、削除もしない。
 
 Windows では `~` をユーザープロファイル（`%USERPROFILE%`）に読み替える。
 

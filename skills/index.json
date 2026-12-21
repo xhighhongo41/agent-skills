@@ -33,28 +33,28 @@
     },
     {
       "name": "english-writing",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
         "external.json"
       ],
       "sha256": {
-        "SKILL.md": "296441aaedb798735003240c73d3b9cfa21a3f10713c9e151bd977c5e1b51a2d",
+        "SKILL.md": "cf10b22e38803744bdc5e7c37d2a9fef96f0b68d1f64596d3b700ede18d2df93",
         "agents/openai.yaml": "147060b9f7f1780c09f6434a815c2a04b99686302a75cd094968304f18e05b34",
         "external.json": "4ab720b7ef761e48e0ab14779126f68dbff13b59f7371c5c7cbbfbd4eee1b731"
       }
     },
     {
       "name": "japanese-writing",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
         "external.json"
       ],
       "sha256": {
-        "SKILL.md": "a0bf2245a4a0f6fa72187e512b35e92dda98b60266738dded6486c6cb481e8e3",
+        "SKILL.md": "58881d85006f97e471af6b05e2c9f608803109f5fc10268a56a0d1e8dadffbe0",
         "agents/openai.yaml": "3f3d61287ba3e4bca691ca2b12d9521b038aa6f2c17b196378446a4f1eb265b6",
         "external.json": "62ab7c288d3c3e4e511354d0e2845117600a1d8afd5540b1d379dcec3ff8efa6"
       }
@@ -111,7 +111,7 @@
     },
     {
       "name": "register-external-skill",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
@@ -119,7 +119,7 @@
         "references/contents.md"
       ],
       "sha256": {
-        "SKILL.md": "28459e81748ca4c270a8c407fc99138e90e4c0b663da2a86a48df946e37198df",
+        "SKILL.md": "aecf6deff6304fd6fb1ae0a12a35a3e5a6937687c077425061aa448a4187264c",
         "agents/openai.yaml": "a59a29bf85733bd85dc1b3c148d6720b69d887670f80418532170cfd84a83534",
         "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
         "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f"
@@ -127,19 +127,19 @@
     },
     {
       "name": "remove-skill",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "62c4b05d47e7b2dc3eafb777275adcf0691f10d53d4a046a1b0e6cf32af90510",
+        "SKILL.md": "5c6151ff83b113e9be08b17e22e64e24f8cb65821a4336a4b7c858c958db7e32",
         "agents/openai.yaml": "d738c388d45d1869bfb8f282ad023525a17ce272d346b39420dac990057f8886"
       }
     },
     {
       "name": "skill-sync",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
@@ -148,11 +148,11 @@
         "references/external.md"
       ],
       "sha256": {
-        "SKILL.md": "64c5793f08dd47fb56d25f6585dc1451e103ce069257180413647437c24d2af3",
+        "SKILL.md": "587e1fc602d62f2ac43b1398d478426aee62cd45c10e3d942d5aac86b5de8c84",
         "agents/openai.yaml": "6f9807ace0866ccbc9d44f62b3b8172ba821d4cd6c675700e9249ed8a8e5eb26",
         "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
         "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f",
-        "references/external.md": "07d712c45b377ccccb84ffc6ecae445a3d223c71027e5425818b8d197e7a942f"
+        "references/external.md": "8a29e60d6c486281ed5228efd1fd1b5279ce38908569118a08646b896b887dee"
       }
     },
     {
