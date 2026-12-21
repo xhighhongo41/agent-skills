@@ -11,7 +11,9 @@ the user's home directory or this repository's real ``skills/`` folder.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 
 import manifests
@@ -28,6 +30,7 @@ from manifests import (
     build_index,
     build_marketplace,
     check_manifests,
+    collect_skill_digests,
     collect_skill_files,
     main,
     manifest_targets,
@@ -266,11 +269,12 @@ def test_build_index_orders_skills_by_name(tmp_path: Path) -> None:
     assert names == ["alpha-skill", "mid-skill", "zebra-skill"]
 
 
-def test_build_index_entry_has_name_version_and_files(tmp_path: Path) -> None:
-    """Each entry exposes exactly the fields a downloader needs."""
+def test_build_index_entry_has_name_version_files_and_sha256(tmp_path: Path) -> None:
+    """Each entry exposes exactly the fields a downloader and an installer need."""
     build_repo(tmp_path, skill_names=("sample-skill",))
     document = build_index(tmp_path)
     entry = document["skills"][0]
+    assert set(entry) == {"name", "version", "files", "sha256"}
     assert entry["name"] == "sample-skill"
     assert entry["version"] == DEFAULT_VERSION
     assert "SKILL.md" in entry["files"]
@@ -413,16 +417,16 @@ def test_build_index_entry_keeps_a_multi_harness_compatibility_verbatim(
 
 
 def test_build_index_entry_field_order_puts_compatibility_before_files(tmp_path: Path) -> None:
-    """A declaring entry is ordered ``name``, ``version``, ``compatibility``, ``files``.
+    """A declaring entry is ordered ``name``, ``version``, ``compatibility``, ``files``, ``sha256``.
 
     The committed manifest is compared byte for byte, so the key order is part
-    of what the file promises rather than an incidental detail. ``files`` comes
-    last because it is the long one.
+    of what the file promises rather than an incidental detail. ``files`` and
+    ``sha256`` come last because they are the long ones.
     """
     write_version(tmp_path)
     write_skill(tmp_path, "opencode-skill", compatibility="opencode")
     entry = build_index(tmp_path)["skills"][0]
-    assert list(entry.keys()) == ["name", "version", "compatibility", "files"]
+    assert list(entry.keys()) == ["name", "version", "compatibility", "files", "sha256"]
 
 
 def test_build_index_entry_field_order_without_compatibility_is_unchanged(tmp_path: Path) -> None:
@@ -430,7 +434,88 @@ def test_build_index_entry_field_order_without_compatibility_is_unchanged(tmp_pa
     write_version(tmp_path)
     write_skill(tmp_path, "common-skill")
     entry = build_index(tmp_path)["skills"][0]
-    assert list(entry.keys()) == ["name", "version", "files"]
+    assert list(entry.keys()) == ["name", "version", "files", "sha256"]
+
+
+def test_build_index_sha256_has_the_same_keys_in_the_same_order_as_files(tmp_path: Path) -> None:
+    """``sha256`` names exactly the files the entry lists, in the same order."""
+    build_repo(tmp_path)
+    entry = build_index(tmp_path)["skills"][0]
+    assert list(entry["sha256"].keys()) == entry["files"]
+
+
+def test_build_index_sha256_matches_an_independent_digest_of_each_file(tmp_path: Path) -> None:
+    """Every value is the lowercase hex SHA-256 of the file's bytes."""
+    skill_dir = write_skill(
+        tmp_path,
+        "sample-skill",
+        extra_files={"agents/openai.yaml": "x: 1\n", "references/x.md": "# x\n"},
+    )
+    write_version(tmp_path)
+    entry = build_index(tmp_path)["skills"][0]
+    for rel_path in entry["files"]:
+        expected = hashlib.sha256((skill_dir / rel_path).read_bytes()).hexdigest()
+        assert entry["sha256"][rel_path] == expected
+        assert re.fullmatch(r"[0-9a-f]{64}", entry["sha256"][rel_path])
+
+
+def test_build_index_sha256_changes_only_for_the_file_whose_content_changed(
+    tmp_path: Path,
+) -> None:
+    """A one-byte edit moves that file's digest and leaves the others alone."""
+    skill_dir = write_skill(
+        tmp_path, "sample-skill", extra_files={"a.txt": "aaa\n", "b.txt": "bbb\n"}
+    )
+    write_version(tmp_path)
+    before = build_index(tmp_path)["skills"][0]["sha256"]
+
+    (skill_dir / "a.txt").write_text("aab\n", encoding="utf-8")
+    after = build_index(tmp_path)["skills"][0]["sha256"]
+
+    assert after["a.txt"] != before["a.txt"]
+    assert {k: v for k, v in after.items() if k != "a.txt"} == {
+        k: v for k, v in before.items() if k != "a.txt"
+    }
+
+
+def test_build_index_sha256_keys_nested_files_by_slash_separated_path(tmp_path: Path) -> None:
+    """Files in subdirectories are keyed by their skill-relative path."""
+    write_skill(
+        tmp_path,
+        "sample-skill",
+        extra_files={"agents/openai.yaml": "x: 1\n", "references/x.md": "# x\n"},
+    )
+    write_version(tmp_path)
+    digests = build_index(tmp_path)["skills"][0]["sha256"]
+    assert "agents/openai.yaml" in digests
+    assert "references/x.md" in digests
+    assert all("\\" not in key for key in digests)
+
+
+def test_build_index_sha256_handles_a_binary_file(tmp_path: Path) -> None:
+    """A file that is not valid UTF-8 is hashed from its raw bytes."""
+    skill_dir = write_skill(tmp_path, "sample-skill")
+    write_version(tmp_path)
+    payload = b"\xff\xfe\x00\x01\x80binary\r\n\x00"
+    (skill_dir / "assets").mkdir()
+    (skill_dir / "assets" / "blob.bin").write_bytes(payload)
+
+    digests = build_index(tmp_path)["skills"][0]["sha256"]
+
+    assert digests["assets/blob.bin"] == hashlib.sha256(payload).hexdigest()
+
+
+def test_collect_skill_digests_does_not_translate_line_endings(tmp_path: Path) -> None:
+    """CRLF and LF variants of the same text hash differently: bytes, not text."""
+    skill_dir = write_skill(tmp_path, "sample-skill")
+    (skill_dir / "crlf.txt").write_bytes(b"a\r\nb\r\n")
+    (skill_dir / "lf.txt").write_bytes(b"a\nb\n")
+
+    digests = collect_skill_digests(skill_dir, ["crlf.txt", "lf.txt"])
+
+    assert digests["crlf.txt"] == hashlib.sha256(b"a\r\nb\r\n").hexdigest()
+    assert digests["lf.txt"] == hashlib.sha256(b"a\nb\n").hexdigest()
+    assert digests["crlf.txt"] != digests["lf.txt"]
 
 
 def test_build_index_reports_compatibility_only_for_the_skills_it_serves(tmp_path: Path) -> None:
@@ -645,7 +730,13 @@ def test_write_manifests_index_keeps_the_entry_field_order_on_disk(tmp_path: Pat
     write_skill(tmp_path, "opencode-skill", compatibility="opencode")
     write_manifests(tmp_path)
     document = json.loads((tmp_path / INDEX_RELPATH).read_text(encoding="utf-8"))
-    assert list(document["skills"][0].keys()) == ["name", "version", "compatibility", "files"]
+    assert list(document["skills"][0].keys()) == [
+        "name",
+        "version",
+        "compatibility",
+        "files",
+        "sha256",
+    ]
 
 
 def test_write_manifests_returns_the_written_paths(tmp_path: Path) -> None:
@@ -727,6 +818,25 @@ def test_check_manifests_detects_an_unregenerated_new_file(tmp_path: Path) -> No
     write_manifests(tmp_path)
 
     (skill_dir / "new_asset.txt").write_text("new\n", encoding="utf-8")
+
+    mismatches = check_manifests(tmp_path)
+    assert any(m.rel_path == str(INDEX_RELPATH) for m in mismatches)
+
+
+def test_check_manifests_detects_a_content_change_that_leaves_the_file_list_alone(
+    tmp_path: Path,
+) -> None:
+    """Editing a file's bytes without regenerating is a stale-manifest mismatch.
+
+    The ``files`` list is unchanged by such an edit, so before ``sha256`` was
+    recorded nothing in the manifest could notice it.
+    """
+    skill_dir = write_skill(tmp_path, "sample-skill", extra_files={"notes.md": "old\n"})
+    write_version(tmp_path)
+    write_manifests(tmp_path)
+    assert check_manifests(tmp_path) == []
+
+    (skill_dir / "notes.md").write_text("new\n", encoding="utf-8")
 
     mismatches = check_manifests(tmp_path)
     assert any(m.rel_path == str(INDEX_RELPATH) for m in mismatches)

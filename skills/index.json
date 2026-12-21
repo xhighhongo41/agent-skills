@@ -7,7 +7,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "1903c9a1ca6e44df34d9bcc652442d2187179fb760fdeb3225e23c1e10958712",
+        "agents/openai.yaml": "4dc4ab51a2712cb59a6abcb0ece783f73c1029a523c6771913fd885f53272daa"
+      }
     },
     {
       "name": "english-writing",
@@ -16,7 +20,12 @@
         "SKILL.md",
         "agents/openai.yaml",
         "external.json"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "296441aaedb798735003240c73d3b9cfa21a3f10713c9e151bd977c5e1b51a2d",
+        "agents/openai.yaml": "147060b9f7f1780c09f6434a815c2a04b99686302a75cd094968304f18e05b34",
+        "external.json": "4ab720b7ef761e48e0ab14779126f68dbff13b59f7371c5c7cbbfbd4eee1b731"
+      }
     },
     {
       "name": "japanese-writing",
@@ -25,7 +34,12 @@
         "SKILL.md",
         "agents/openai.yaml",
         "external.json"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "a0bf2245a4a0f6fa72187e512b35e92dda98b60266738dded6486c6cb481e8e3",
+        "agents/openai.yaml": "3f3d61287ba3e4bca691ca2b12d9521b038aa6f2c17b196378446a4f1eb265b6",
+        "external.json": "62ab7c288d3c3e4e511354d0e2845117600a1d8afd5540b1d379dcec3ff8efa6"
+      }
     },
     {
       "name": "plugin-update-apply",
@@ -34,7 +48,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "ebc899dc152684f587b0f54396a3d8ad0ab70e54084f93127f5d9bdb23d8cd28",
+        "agents/openai.yaml": "d2875fb64acfab5d3ee3349270a6d2a35392fe70d115eab52ac4dbb0a80561ba"
+      }
     },
     {
       "name": "plugin-update-check",
@@ -43,7 +61,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "1d53d3581c1f9a87f3486eafd0e8d56476d3868762e5a67a4686e2d28e321933",
+        "agents/openai.yaml": "eafc60ab08764d4a52b2eaf280d888b4dc211e237d75b184942e8f4bd408531c"
+      }
     },
     {
       "name": "project-start",
@@ -51,7 +73,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "f6e82f8aac63f16acf70cde5bafed9a2de7ea67cc16c4dcc8c52be03a79ae0a4",
+        "agents/openai.yaml": "00bf4e2db7189bec599bffc97671a3ce10c18cb559589bd6bf7bd095e22f8295"
+      }
     },
     {
       "name": "python-coding",
@@ -59,7 +85,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "9f08bc1182e1fa38f5ad4ec512524ad13611fa03fec59951ec7fcf02fe8c5ceb",
+        "agents/openai.yaml": "1a2cc36cacbd59e2b5536dde7a7c54e97108194bb69347599d4e7e9a95f009e4"
+      }
     },
     {
       "name": "register-external-skill",
@@ -69,7 +99,13 @@
         "agents/openai.yaml",
         "references/audit.md",
         "references/contents.md"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "28459e81748ca4c270a8c407fc99138e90e4c0b663da2a86a48df946e37198df",
+        "agents/openai.yaml": "a59a29bf85733bd85dc1b3c148d6720b69d887670f80418532170cfd84a83534",
+        "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
+        "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f"
+      }
     },
     {
       "name": "remove-skill",
@@ -77,7 +113,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "62c4b05d47e7b2dc3eafb777275adcf0691f10d53d4a046a1b0e6cf32af90510",
+        "agents/openai.yaml": "d738c388d45d1869bfb8f282ad023525a17ce272d346b39420dac990057f8886"
+      }
     },
     {
       "name": "skill-sync",
@@ -88,7 +128,14 @@
         "references/audit.md",
         "references/contents.md",
         "references/external.md"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "64c5793f08dd47fb56d25f6585dc1451e103ce069257180413647437c24d2af3",
+        "agents/openai.yaml": "6f9807ace0866ccbc9d44f62b3b8172ba821d4cd6c675700e9249ed8a8e5eb26",
+        "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
+        "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f",
+        "references/external.md": "07d712c45b377ccccb84ffc6ecae445a3d223c71027e5425818b8d197e7a942f"
+      }
     },
     {
       "name": "test-driven-development",
@@ -96,7 +143,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "b07caf0b921c326cd9e7a24fd387c2ba4bc475da61ca6b19e45c78fc5f9457c0",
+        "agents/openai.yaml": "114579b17abd70c2712909e30aa8bc5ba959b01c35b41f1668640bef5c131d9e"
+      }
     },
     {
       "name": "version-implement",
@@ -104,7 +155,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "c6e38d6754699e922c0c5d60ad9450b881dc418ddc3711997c9f54dab7b5c231",
+        "agents/openai.yaml": "11167715337b9764241ef0243436f04007529b06d71e9b38797c1a16679d31de"
+      }
     },
     {
       "name": "version-release",
@@ -112,7 +167,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "8607feaf54e6d3946125d78b3abc4771a59046c5b6edc3648325447517e8a67c",
+        "agents/openai.yaml": "c6577ff1428abf5755a4eca75cccf0f925fc9311cbf073668f4cf5303b41781d"
+      }
     },
     {
       "name": "version-start",
@@ -120,7 +179,11 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
-      ]
+      ],
+      "sha256": {
+        "SKILL.md": "3be8872dc4dbc9f2a38b33052c0c8fc5ab7179b5d9df5a0c6b4644b392eb5481",
+        "agents/openai.yaml": "d4be996a0557dff56b3492880b58aa598fc2f244491f3abbbf88cc8ec012ec03"
+      }
     }
   ]
 }

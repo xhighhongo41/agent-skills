@@ -4,9 +4,9 @@
 Two agents install skills straight from this repository over HTTP, each through
 its own manifest:
 
-* ``skills/index.json`` — OpenCode's ``skills.urls`` mechanism. It must sit next
-  to the skill folders because OpenCode derives every download URL from the
-  directory that holds the manifest.
+* ``skills/index.json`` — OpenCode's ``skills`` setting (remote skill sources).
+  It must sit next to the skill folders because OpenCode derives every download
+  URL from the directory that holds the manifest.
 * ``.claude-plugin/marketplace.json`` — Claude Code's plugin marketplace.
 
 Both files are *generated* from the skills themselves plus the project version in
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -45,7 +46,8 @@ import validate
 #: ``SKILL.md`` and are a separate axis.
 VERSION_FILENAME = "VERSION"
 
-#: Generated manifest consumed by OpenCode's ``skills.urls`` mechanism.
+#: Generated manifest consumed by OpenCode's ``skills`` setting (remote skill
+#: sources).
 INDEX_RELPATH = Path(validate.SKILLS_DIRNAME) / "index.json"
 
 #: Generated manifest consumed by Claude Code's plugin marketplace.
@@ -200,6 +202,28 @@ def collect_skill_files(skill_dir: Path) -> list[str]:
     return files
 
 
+def collect_skill_digests(skill_dir: Path, files: Sequence[str]) -> dict[str, str]:
+    """Return the SHA-256 of every listed file in one skill folder.
+
+    Each file is read as raw bytes and no line-ending or encoding conversion is
+    applied, so the digest is that of the bytes an installer would download.
+
+    Args:
+        skill_dir: The skill folder.
+        files: Slash-separated paths relative to ``skill_dir``, as returned by
+            :func:`collect_skill_files`.
+
+    Returns:
+        A mapping from each path in ``files`` to the lowercase hexadecimal
+        SHA-256 (64 characters) of that file's content, in the order of
+        ``files``.
+    """
+    return {
+        rel_path: hashlib.sha256((skill_dir / rel_path).read_bytes()).hexdigest()
+        for rel_path in files
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Generation
 # --------------------------------------------------------------------------- #
@@ -244,13 +268,21 @@ def build_index(repo_root: Path) -> dict[str, Any]:
     already reads as "every harness", and a stand-in such as ``""`` or
     ``"all"`` would be a second spelling of that same fact.
 
+    Each entry also carries ``sha256``, a mapping from every path in ``files``
+    to the SHA-256 of that file's content.  It is there so that an installer
+    (this repository's ``skill-sync``) can tell whether its local copy differs
+    from the published one without fetching every file of the source.  OpenCode
+    itself does not read this key.
+
     Args:
         repo_root: Repository root (the directory containing ``skills/``).
 
     Returns:
-        The manifest as ``{"skills": [{"name", "version", "files"}, ...]}``,
-        with skills in name order and ``compatibility`` inserted before
-        ``files`` in the entries that declare it.  ``{"skills": []}`` when no
+        The manifest as
+        ``{"skills": [{"name", "version", "files", "sha256"}, ...]}``, with
+        skills in name order and ``compatibility`` inserted before ``files`` in
+        the entries that declare it.  ``sha256`` comes last and has the same
+        keys, in the same order, as ``files``.  ``{"skills": []}`` when no
         skill qualifies.
 
     Raises:
@@ -283,9 +315,12 @@ def build_index(repo_root: Path) -> dict[str, Any]:
         declared_compatibility = doc.declared_compatibility
         if declared_compatibility is not None:
             entry["compatibility"] = declared_compatibility
-        # ``files`` is added last on purpose: the committed manifest is compared
-        # byte for byte, so the field order is part of what the file promises.
-        entry["files"] = collect_skill_files(skill_dir)
+        # ``files`` and then ``sha256`` are added last on purpose: the committed
+        # manifest is compared byte for byte, so the field order is part of what
+        # the file promises.
+        files = collect_skill_files(skill_dir)
+        entry["files"] = files
+        entry["sha256"] = collect_skill_digests(skill_dir, files)
         entries.append(entry)
 
     # ``discover_skill_dirs`` already sorts by folder name, but the manifest
