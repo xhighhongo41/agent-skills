@@ -11,11 +11,11 @@
         "references/git.md"
       ],
       "sha256": {
-        "SKILL.md": "ea5795a3b00945a866409972d0dabd3c897b68059c1cd93320078187b6ed72b0",
+        "SKILL.md": "633fd009d44b71c32471558268cd6c016345fb4a1b0d1e9f2ed95bb6138c4d5e",
         "agents/openai.yaml": "46b6cc221f7de894bd46a4d9c003329d0c39ee2db9069860ac2d5071718eccb4",
         "references/brief.md": "d89aa96a787a781e1e0ea7fe7bab8f0db82cbf63246d12d087986615161a9f44",
         "references/criteria.md": "8b7be041236e95a269b4fa87a6033565f8844bb1118584a46c9b1fe5ce240078",
-        "references/git.md": "305aaabd3610b07f4fecccb32ec0c2efc41a594f59df11cc133cffabded1c9b0"
+        "references/git.md": "c968ea26edb50596fde2de578f218a422d25b2a59d2fb511e45a168c8870b975"
       }
     },
     {
