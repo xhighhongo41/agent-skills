@@ -16,18 +16,11 @@ cd "$repo_root"
 # quietly shrinking the release.
 expected_skills=14
 
-# Prefer an interpreter that already has the dependencies; otherwise fall back
-# to uv, which resolves them into a throwaway environment rather than installing
-# anything into the user's Python. CI installs them with pip and takes the first
-# branch.
-if python3 -c 'import yaml, pytest' >/dev/null 2>&1; then
-    python_cmd=(python3)
-elif command -v uv >/dev/null 2>&1; then
-    python_cmd=(uv run --quiet --with pyyaml --with pytest python)
-else
-    echo "check.sh: needs python3 with pyyaml and pytest installed, or uv on PATH." >&2
-    exit 1
-fi
+# Use uv when it is on PATH: it resolves the dependencies into a throwaway
+# environment without installing anything into the user's Python, and it avoids
+# a python3 shim that does not respond. Otherwise use a python3 that can import
+# them. CI has no uv and installs them into python3 with pip.
+source "$repo_root/tools/python-cmd.sh" yaml pytest
 
 if command -v ruff >/dev/null 2>&1; then
     ruff_cmd=(ruff)
