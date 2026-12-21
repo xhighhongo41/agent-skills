@@ -61,27 +61,27 @@
     },
     {
       "name": "plugin-update-apply",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "compatibility": "opencode",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "ebc899dc152684f587b0f54396a3d8ad0ab70e54084f93127f5d9bdb23d8cd28",
+        "SKILL.md": "eaa20bdf3d39ef1511d60b35ba779be8ed3ec1809d7ca0039847ea8a23a7b165",
         "agents/openai.yaml": "d2875fb64acfab5d3ee3349270a6d2a35392fe70d115eab52ac4dbb0a80561ba"
       }
     },
     {
       "name": "plugin-update-check",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "compatibility": "opencode",
       "files": [
         "SKILL.md",
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "1d53d3581c1f9a87f3486eafd0e8d56476d3868762e5a67a4686e2d28e321933",
+        "SKILL.md": "75bbc859dd69991909e7926ddf0de4314d79f9406cd930a76e2f2cbd3c28e4ee",
         "agents/openai.yaml": "eafc60ab08764d4a52b2eaf280d888b4dc211e237d75b184942e8f4bd408531c"
       }
     },

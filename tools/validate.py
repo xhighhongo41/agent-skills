@@ -1261,6 +1261,12 @@ SHARED_TEXT_GROUPS: tuple[SharedTextGroup, ...] = (
         "plugin-update-check/SKILL.md",
         "plugin-update-apply/SKILL.md",
     ),
+    SharedTextGroup.sections(
+        "opencode-series-section",
+        "### OpenCode の版の見分け方",
+        "plugin-update-check/SKILL.md",
+        "plugin-update-apply/SKILL.md",
+    ),
 )
 
 
