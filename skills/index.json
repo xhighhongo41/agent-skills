@@ -33,14 +33,14 @@
     },
     {
       "name": "english-writing",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
         "external.json"
       ],
       "sha256": {
-        "SKILL.md": "cf10b22e38803744bdc5e7c37d2a9fef96f0b68d1f64596d3b700ede18d2df93",
+        "SKILL.md": "c03d0a44dfe4cc5f348fb768e2c9caa53e7754d9bd3846f0198ac785fd257fca",
         "agents/openai.yaml": "147060b9f7f1780c09f6434a815c2a04b99686302a75cd094968304f18e05b34",
         "external.json": "4ab720b7ef761e48e0ab14779126f68dbff13b59f7371c5c7cbbfbd4eee1b731"
       }
