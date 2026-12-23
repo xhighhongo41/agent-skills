@@ -15,14 +15,14 @@
         "references/troubleshooting.md"
       ],
       "sha256": {
-        "SKILL.md": "7e1c4f678d0dbc69d31e6cf8a12423eecee4dc46779ff1a8095c6ac1e41995e9",
-        "references/antigravity.md": "99b815491646bf402ed816118c5c9523fcc08df35f3590b9d9adc66e61f38a96",
+        "SKILL.md": "215f8bcf6a2143d0e3cbba8d9925ab023cf6cefec2d3fd4df799f111ceea5a38",
+        "references/antigravity.md": "c287a1ff189cd529a185709dda80b161d9b3d7c18ca214cdc73d652484277e74",
         "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
         "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f",
         "references/external.md": "362bd7c217020d5b002c1c75f653e8f7b75fae0aa7f3db0fed000e636fba2895",
-        "references/listing.md": "84d0e75488287c665ba30ab8b3626552c672a76b736cfc79753ce60b43061919",
-        "references/settings.md": "14c167a624d19acc38b82a27dee74769e4a5b9d3f3ea54e17b097cc2dd790de3",
-        "references/troubleshooting.md": "65b4e1f237b7f404156f91e6fec975c7335c714cc48715d5f3fe7320202c2513"
+        "references/listing.md": "d96d37e7b0d8513d278aaf7bbbd3eed6e8a94c001029c5a2a4d87d4da9d7ef14",
+        "references/settings.md": "313dab12d25ea8c8c6a3d72e84ae5feb80213834bbba98f40ba72e0216e6e530",
+        "references/troubleshooting.md": "ef8e6a50471ffb2e761dfdcef61b7680739ea5b545a01e845325551b94f1f3a2"
       }
     }
   ]

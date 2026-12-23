@@ -119,7 +119,7 @@
         "references/contents.md"
       ],
       "sha256": {
-        "SKILL.md": "b4737833b554d2290b70e2c89880b11321cde87fc09e0f16b819d331af4fc813",
+        "SKILL.md": "abf4189ee12e78b3f581e6c2dff4bebc8dd392b073a8be80feaf17c7fcdd400a",
         "agents/openai.yaml": "a59a29bf85733bd85dc1b3c148d6720b69d887670f80418532170cfd84a83534",
         "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
         "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f"
@@ -133,7 +133,7 @@
         "agents/openai.yaml"
       ],
       "sha256": {
-        "SKILL.md": "85d67e3fda5ca58df40341259fb4b8da5d9da7662ac3ab673b73da67a10a211a",
+        "SKILL.md": "980b62d0c0dc9fda531d6cc9513208daf946b686fcd8373891a5d22203d69426",
         "agents/openai.yaml": "d738c388d45d1869bfb8f282ad023525a17ce272d346b39420dac990057f8886"
       }
     },
