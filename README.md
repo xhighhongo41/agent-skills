@@ -20,7 +20,7 @@ tested with:
 | [Claude Code](https://code.claude.com) | `~/.claude/skills/` (Windows: `%USERPROFILE%\.claude\skills\`) |
 | [OpenAI Codex](https://learn.chatgpt.com/docs/build-skills) | `~/.codex/skills/` (or `$CODEX_HOME/skills/`), where the bundled `skill-installer` installs. Codex's source code marks this location as deprecated but still reads it. Codex also reads `~/.agents/skills/`, a directory OpenCode and Antigravity read too |
 | [OpenCode](https://opencode.ai) | `~/.config/opencode/skills/` (same path on Windows) |
-| [Google Antigravity](https://antigravity.google) | `~/.gemini/config/skills/` (Windows: `%USERPROFILE%\.gemini\config\skills\`). The Antigravity app, CLI and IDE all read this directory. The skills here are written for the CLI, from Google's documentation; a check on the CLI itself is still under way. Take `skill-sync` from `variants/antigravity/`, not from `skills/` ([why](#one-name-two-versions)) |
+| [Google Antigravity](https://antigravity.google) | `~/.gemini/config/skills/` (Windows: `%USERPROFILE%\.gemini\config\skills\`). The Antigravity app, CLI and IDE all read this directory. The skills here are written for the CLI, from Google's documentation, and were tried on CLI 1.6.2 on macOS: installing with `skill-sync`, removing a skill, and the exclusive-run script of `competition` all worked. The app, the IDE and Windows have not been tried. Take `skill-sync` from `variants/antigravity/`, not from `skills/` ([why](#one-name-two-versions)) |
 
 Any other tool that reads the Agent Skills format should work too.
 

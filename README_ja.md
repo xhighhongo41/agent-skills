@@ -18,7 +18,7 @@ English: **[README.md](README.md)**
 | [Claude Code](https://code.claude.com) | `~/.claude/skills/`（Windows: `%USERPROFILE%\.claude\skills\`） |
 | [OpenAI Codex](https://learn.chatgpt.com/docs/build-skills) | `~/.codex/skills/`（`$CODEX_HOME` 設定時はその配下）。同梱の `skill-installer` もここへ導入します。この場所は Codex のソース上は非推奨ですが、今も読まれます。Codex は `~/.agents/skills/` も読みます（OpenCode と Antigravity も読む場所です） |
 | [OpenCode](https://opencode.ai) | `~/.config/opencode/skills/`（Windows も同じパス） |
-| [Google Antigravity](https://antigravity.google) | `~/.gemini/config/skills/`（Windows: `%USERPROFILE%\.gemini\config\skills\`）。Antigravity のアプリ・CLI・IDE のどれもがこの場所を読みます。本リポジトリのスキルは Google の公式文書に基づいて CLI 向けに書いたもので、CLI の実機での確認はこれからです。`skill-sync` は `skills/` ではなく `variants/antigravity/` のものを使ってください（[理由](#同じ名前で2つの版があるスキル)） |
+| [Google Antigravity](https://antigravity.google) | `~/.gemini/config/skills/`（Windows: `%USERPROFILE%\.gemini\config\skills\`）。Antigravity のアプリ・CLI・IDE のどれもがこの場所を読みます。本リポジトリのスキルは Google の公式文書に基づいて CLI 向けに書いたものです。macOS の CLI 1.6.2 で、`skill-sync` での導入、スキルの削除、`competition` の排他実行のスクリプトが動くことを確かめました。アプリ・IDE・Windows では試していません。`skill-sync` は `skills/` ではなく `variants/antigravity/` のものを使ってください（[理由](#同じ名前で2つの版があるスキル)） |
 
 Agent Skills 形式を読む他のツールでも動作するはずです。
 
