@@ -8,7 +8,7 @@ or a single check function, so no test touches the network, the user's home
 directory or this repository's real ``skills/`` folder. The V18 tests pass
 their own table of groups instead of :data:`validate.SHARED_TEXT_GROUPS`.
 
-Each test name embeds the check identifier (``V00``..``V19``) it protects,
+Each test name embeds the check identifier (``V00``..``V21``) it protects,
 per the convention documented in ``validate.py``. For every check there is
 at least one "valid" test (a fully compliant skill does not trigger the
 check) and at least one "violation" test (breaking exactly one aspect of an
@@ -180,6 +180,7 @@ def write_skill(
     write_openai_yaml: bool = True,
     openai_yaml_content: str | None = None,
     extra_files: Mapping[str, str] | None = None,
+    parent: str = "skills",
 ) -> Path:
     """Materialise one skill folder under ``tmp_path/skills`` for a test.
 
@@ -237,12 +238,14 @@ def write_skill(
         extra_files: Additional files to write into the skill folder, mapping
             a path relative to the folder to its text content. Missing parent
             directories are created.
+        parent: Folder to create the skill folder in, relative to
+            ``tmp_path``. :func:`write_variant` points it at ``variants/``.
 
     Returns:
         The skill directory path, suitable for :func:`validate.validate_skill`.
     """
     effective_name = name if name is not None else DEFAULT_NAME
-    skill_dir = tmp_path / "skills" / (dir_name if dir_name is not None else effective_name)
+    skill_dir = tmp_path / parent / (dir_name if dir_name is not None else effective_name)
     skill_dir.mkdir(parents=True, exist_ok=True)
 
     if raw_content is not None:
@@ -294,6 +297,32 @@ def write_skill(
         extra_path.write_text(file_content, encoding="utf-8")
 
     return skill_dir
+
+
+#: Declaration of a common skill that leaves ``antigravity`` to a variant.
+ALL_BUT_ANTIGRAVITY = "claude-code, codex, opencode"
+
+
+def write_variant(tmp_path: Path, harness: str = "antigravity", **overrides: Any) -> Path:
+    """Materialise one compliant variant under ``tmp_path/variants/<harness>``.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+        harness: Name of the harness folder. A name that is not a known key
+            gets no ``compatibility``, because V15 would refuse it.
+        **overrides: Passed on to :func:`write_skill`. By default the variant
+            declares ``harness``, opens its description with the matching
+            preamble and has no ``agents/openai.yaml``.
+
+    Returns:
+        The variant's folder.
+    """
+    arguments: dict[str, Any] = {"write_openai_yaml": False}
+    if harness in validate.KNOWN_HARNESSES:
+        arguments["compatibility"] = harness
+        arguments["description"] = _harness_description(validate.KNOWN_HARNESSES[harness])
+    arguments.update(overrides)
+    return write_skill(tmp_path, parent=f"variants/{harness}", **arguments)
 
 
 # --------------------------------------------------------------------------- #
@@ -673,6 +702,7 @@ def test_v11_harness_denylist_terms_are_drawn_from_the_denylist() -> None:
         "claude-code": "Claude用",
         "codex": "Codex用",
         "opencode": "OpenCode用",
+        "antigravity": "Antigravity用",
     }
     assert set(validate.HARNESS_DENYLIST_TERMS) == set(validate.KNOWN_HARNESSES)
     assert all(term in validate.DENYLIST for term in validate.HARNESS_DENYLIST_TERMS.values())
@@ -814,6 +844,7 @@ def test_v15_known_harnesses_map_each_key_to_its_display_name() -> None:
         "claude-code": "Claude Code",
         "codex": "Codex",
         "opencode": "OpenCode",
+        "antigravity": "Antigravity",
     }
 
 
@@ -1926,7 +1957,7 @@ def test_v18_check_defaults_to_the_registered_groups(tmp_path: Path) -> None:
     """Called without a table, V18 checks :data:`validate.SHARED_TEXT_GROUPS`."""
     violations = validate.check_shared_text(tmp_path)
     expected_paths = {
-        f"skills/{target.path}" for group in validate.SHARED_TEXT_GROUPS for target in group.targets
+        target.label for group in validate.SHARED_TEXT_GROUPS for target in group.targets
     }
     assert {v.path for v in violations} == expected_paths
     assert _check_ids(violations) == {"V18"}
@@ -2139,6 +2170,387 @@ def test_v19_is_reported_before_v17(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Variants: discovery, and the per-skill checks applied to them
+# --------------------------------------------------------------------------- #
+
+
+def test_discover_variant_dirs_without_variants_is_empty(tmp_path: Path) -> None:
+    """A repository without ``variants/`` has no variant."""
+    write_skill(tmp_path)
+    assert validate.discover_variant_dirs(tmp_path) == []
+
+
+def test_discover_variant_dirs_orders_by_harness_then_name(tmp_path: Path) -> None:
+    """The order is fixed by the folder names, not by when they were created."""
+    for rel_path in ("codex/alpha", "antigravity/zeta", "antigravity/beta"):
+        (tmp_path / "variants" / rel_path).mkdir(parents=True)
+    found = [
+        path.relative_to(tmp_path).as_posix() for path in validate.discover_variant_dirs(tmp_path)
+    ]
+    assert found == [
+        "variants/antigravity/beta",
+        "variants/antigravity/zeta",
+        "variants/codex/alpha",
+    ]
+
+
+def test_discover_variant_dirs_ignores_files_and_keeps_hidden_folders(tmp_path: Path) -> None:
+    """Loose files are skipped at both levels; hidden folders count, as in ``skills/``."""
+    (tmp_path / "variants" / "antigravity" / ".hidden").mkdir(parents=True)
+    (tmp_path / "variants" / "antigravity" / "index.json").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "variants" / "notes.md").write_text("x\n", encoding="utf-8")
+    assert validate.discover_variant_dirs(tmp_path) == [
+        tmp_path / "variants" / "antigravity" / ".hidden"
+    ]
+
+
+def test_variant_harnesses_maps_each_name_to_its_harnesses(tmp_path: Path) -> None:
+    """Names come in order, each with the sorted harness folders that hold it."""
+    for rel_path in ("codex/beta", "antigravity/beta", "codex/alpha"):
+        (tmp_path / "variants" / rel_path).mkdir(parents=True)
+    found = validate.variant_harnesses(tmp_path)
+    assert list(found.items()) == [("alpha", ["codex"]), ("beta", ["antigravity", "codex"])]
+
+
+def test_variant_harnesses_without_variants_is_empty(tmp_path: Path) -> None:
+    """A repository without ``variants/`` maps nothing."""
+    assert validate.variant_harnesses(tmp_path) == {}
+
+
+@pytest.mark.parametrize(
+    ("check", "overrides"),
+    [
+        ("V02", {"raw_content": "no frontmatter\n"}),
+        ("V03", {"extra_frontmatter_lines": ["model: large"]}),
+        ("V04", {"dir_name": "sample-skill", "name": "Sample_Skill"}),
+        ("V05", {"quote_description": False}),
+        ("V06", {"license_value": "Apache-2.0"}),
+        ("V07", {"quote_version": False, "version": "1.0"}),
+        ("V08", {"extra_body_lines": ["x"] * (MAX_BODY_LINES + 1)}),
+        ("V09", {"marker_version": "9.9.9"}),
+        ("V10", {"declare_usage": False}),
+        ("V11", {"denylist_word": "Codex用の手順"}),
+        ("V15", {"compatibility": "antigravity, antigravity"}),
+        ("V16", {"description": DEFAULT_DESCRIPTION}),
+    ],
+    ids=["V02", "V03", "V04", "V05", "V06", "V07", "V08", "V09", "V10", "V11", "V15", "V16"],
+)
+def test_variant_gets_the_per_skill_checks(
+    tmp_path: Path, check: str, overrides: dict[str, Any]
+) -> None:
+    """Breaking a variant is reported under its path from the repository root."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path, **overrides)
+    violations = validate_repository(tmp_path)
+    found = {(v.check, v.path) for v in violations}
+    assert (check, "variants/antigravity/sample-skill/SKILL.md") in found
+
+
+def test_v01_variant_without_skill_md_is_a_single_violation(tmp_path: Path) -> None:
+    """A stray folder is one fault: V21 does not add that ``skills/`` lacks the name."""
+    write_skill(tmp_path)
+    (tmp_path / "variants" / "antigravity" / "stray").mkdir(parents=True)
+    violations = validate_repository(tmp_path)
+    assert [(v.check, v.path) for v in violations] == [
+        ("V01", "variants/antigravity/stray/SKILL.md")
+    ]
+
+
+def test_v17_and_v19_cover_the_other_files_of_a_variant(tmp_path: Path) -> None:
+    """The auxiliary files and ``external/`` of a variant are inspected too."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(
+        tmp_path,
+        extra_files={"references/a.md": "Claude用\nAntigravity用\n", "external/x.md": "x\n"},
+    )
+    violations = validate_repository(tmp_path)
+    assert [(v.check, v.path, v.line) for v in violations] == [
+        ("V19", "variants/antigravity/sample-skill/references/a.md", 1),
+        ("V17", "variants/antigravity/sample-skill/external", None),
+    ]
+
+
+def test_v12_variant_for_codex_without_openai_yaml_is_violation(tmp_path: Path) -> None:
+    """A Codex variant is a Codex skill, so it needs the Codex metadata."""
+    variant_dir = write_variant(tmp_path, "codex")
+    violations = validate_skill(variant_dir, tmp_path)
+    assert [(v.check, v.path) for v in violations] == [
+        ("V12", "variants/codex/sample-skill/agents/openai.yaml")
+    ]
+
+
+def test_v12_variant_for_another_harness_without_openai_yaml_is_valid(tmp_path: Path) -> None:
+    """Codex never reads a variant for another harness, so the file is not required."""
+    variant_dir = write_variant(tmp_path)
+    assert validate_skill(variant_dir, tmp_path) == []
+
+
+def test_v12_malformed_openai_yaml_in_any_variant_is_violation(tmp_path: Path) -> None:
+    """A file that is there still has to be usable."""
+    variant_dir = write_variant(tmp_path, write_openai_yaml=True, openai_yaml_content="other: 1\n")
+    assert [v.check for v in validate_skill(variant_dir, tmp_path)] == ["V12"]
+
+
+def test_v16_common_skill_with_a_variant_needs_no_preamble(tmp_path: Path) -> None:
+    """Serving several harnesses is not "only for" them, so the preamble is not asked for."""
+    skill_dir = write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path)
+    assert validate_skill(skill_dir, tmp_path) == []
+
+
+def test_v16_variant_of_another_skill_exempts_nothing(tmp_path: Path) -> None:
+    """Only a variant of the same name lifts the preamble."""
+    skill_dir = write_skill(tmp_path, name="other-skill", compatibility=ALL_BUT_ANTIGRAVITY)
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path)
+    assert [v.check for v in validate_skill(skill_dir, tmp_path)] == ["V16"]
+    assert [(v.check, v.path) for v in validate_repository(tmp_path)] == [
+        ("V16", "skills/other-skill/SKILL.md")
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# V21: exactly one skill of a given name serves each harness
+# --------------------------------------------------------------------------- #
+
+
+def _v21(tmp_path: Path) -> list[tuple[str, str]]:
+    """Return the path and message of every violation, all of which must be V21."""
+    violations = validate_repository(tmp_path)
+    assert {v.check for v in violations} <= {"V21"}, violations
+    return [(v.path, v.message) for v in violations]
+
+
+COMMON_PATH = "skills/sample-skill/SKILL.md"
+VARIANT_PATH = "variants/antigravity/sample-skill/SKILL.md"
+
+
+def test_v21_without_variants_is_valid(tmp_path: Path) -> None:
+    """Without ``variants/`` there is nothing to compare, restricted skills included."""
+    write_skill(tmp_path, compatibility="opencode", description=_harness_description("OpenCode"))
+    assert validate.check_variants(tmp_path) == []
+
+
+def test_v21_common_skill_and_variant_covering_every_harness_is_valid(tmp_path: Path) -> None:
+    """The common skill and its variant share out the harnesses without overlap."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path)
+    assert validate.check_variants(tmp_path) == []
+    assert validate_repository(tmp_path, min_variants=1) == []
+
+
+def test_v21_two_variants_covering_every_harness_is_valid(tmp_path: Path) -> None:
+    """Any number of variants may take harnesses away from the common skill."""
+    write_skill(tmp_path, compatibility="claude-code, opencode")
+    write_variant(tmp_path)
+    write_variant(tmp_path, "codex", write_openai_yaml=True)
+    assert validate.check_variants(tmp_path) == []
+    assert validate_repository(tmp_path, min_variants=2) == []
+
+
+def test_v21_unknown_harness_folder_is_a_single_violation(tmp_path: Path) -> None:
+    """A misspelt folder is reported once, not again as a harness nobody serves."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path).parent.rename(tmp_path / "variants" / "antigravty")
+    ((path, message),) = _v21(tmp_path)
+    assert path == "variants/antigravty"
+    assert "'antigravty'" in message
+    assert "'antigravity'" in message
+
+
+def test_v21_empty_unknown_harness_folder_is_violation(tmp_path: Path) -> None:
+    """The folder name is judged even when the folder holds no variant."""
+    write_skill(tmp_path)
+    (tmp_path / "variants" / "misc").mkdir(parents=True)
+    assert [path for path, _ in _v21(tmp_path)] == ["variants/misc"]
+
+
+@pytest.mark.parametrize(
+    ("declared", "display_names"),
+    [
+        (None, ()),
+        ("codex", ("Codex",)),
+        ("antigravity, codex", ("Antigravity", "Codex")),
+    ],
+    ids=["undeclared", "another-harness", "one-too-many"],
+)
+def test_v21_variant_declaring_other_than_its_folder_is_a_single_violation(
+    tmp_path: Path, declared: str | None, display_names: tuple[str, ...]
+) -> None:
+    """A variant must declare exactly the harness of the folder it sits in."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(
+        tmp_path,
+        compatibility=declared,
+        description=_harness_description(*display_names) if display_names else DEFAULT_DESCRIPTION,
+    )
+    ((path, message),) = _v21(tmp_path)
+    assert path == VARIANT_PATH
+    assert "exactly 'antigravity'" in message
+
+
+def test_v21_variant_in_the_wrong_folder_is_a_single_violation(tmp_path: Path) -> None:
+    """Neither the overlap nor the gap that the misplacement causes is reported on top."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(
+        tmp_path,
+        "codex",
+        compatibility="antigravity",
+        description=_harness_description("Antigravity"),
+        write_openai_yaml=True,
+    )
+    ((path, message),) = _v21(tmp_path)
+    assert path == "variants/codex/sample-skill/SKILL.md"
+    assert "exactly 'codex'" in message
+
+
+def test_v21_variant_without_a_common_skill_is_a_single_violation(tmp_path: Path) -> None:
+    """Two variants lacking the same common skill have one cause between them."""
+    write_skill(tmp_path, name="other-skill")
+    write_variant(tmp_path)
+    write_variant(tmp_path, "codex", write_openai_yaml=True)
+    ((path, message),) = _v21(tmp_path)
+    assert path == VARIANT_PATH
+    assert "'skills/sample-skill'" in message
+
+
+def test_v21_misnamed_variant_is_left_to_v04(tmp_path: Path) -> None:
+    """A folder whose name is wrong is not also reported as lacking a common skill."""
+    write_skill(tmp_path, name="other-skill")
+    write_variant(tmp_path, dir_name="sampel-skill")
+    violations = validate_repository(tmp_path)
+    assert [(v.check, v.path) for v in violations] == [
+        ("V04", "variants/antigravity/sampel-skill/SKILL.md")
+    ]
+
+
+def test_v21_common_skill_without_compatibility_is_a_single_violation(tmp_path: Path) -> None:
+    """An undeclared common skill claims every harness, the variant's included."""
+    write_skill(tmp_path)
+    write_variant(tmp_path)
+    ((path, message),) = _v21(tmp_path)
+    assert path == COMMON_PATH
+    assert "declares no 'compatibility'" in message
+    assert "'antigravity'" in message
+
+
+def test_v21_common_skill_naming_the_variant_harness_is_a_single_violation(
+    tmp_path: Path,
+) -> None:
+    """Two skills of one name for the same harness leave the choice to chance."""
+    write_skill(tmp_path, compatibility=f"{ALL_BUT_ANTIGRAVITY}, antigravity")
+    write_variant(tmp_path)
+    (violation,) = validate_repository(tmp_path)
+    assert (violation.check, violation.path, violation.line) == ("V21", COMMON_PATH, 5)
+    assert "['antigravity']" in violation.message
+
+
+def test_v21_harness_served_by_nobody_is_a_single_violation(tmp_path: Path) -> None:
+    """Every uncovered harness is listed in one report on the common skill."""
+    write_skill(tmp_path, compatibility="claude-code")
+    write_variant(tmp_path)
+    (violation,) = validate_repository(tmp_path)
+    assert (violation.check, violation.path, violation.line) == ("V21", COMMON_PATH, 5)
+    assert "['codex', 'opencode']" in violation.message
+
+
+def test_v21_messages_tell_the_faults_apart(tmp_path: Path) -> None:
+    """Independent faults in several skills are all reported, each in its own words."""
+    write_skill(tmp_path, name="a-undeclared")
+    write_variant(tmp_path, name="a-undeclared")
+    write_skill(tmp_path, name="b-gap", compatibility="claude-code, codex")
+    write_variant(tmp_path, name="b-gap")
+    write_skill(tmp_path, name="c-overlap", compatibility=", ".join(validate.KNOWN_HARNESSES))
+    write_variant(tmp_path, name="c-overlap")
+    write_skill(tmp_path, name="d-mismatch", compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(
+        tmp_path,
+        name="d-mismatch",
+        compatibility=None,
+        description=DEFAULT_DESCRIPTION,
+    )
+    write_variant(tmp_path, name="e-alone")
+    (tmp_path / "variants" / "misc").mkdir()
+    found = _v21(tmp_path)
+    assert [path for path, _ in found] == [
+        "variants/misc",
+        "skills/a-undeclared/SKILL.md",
+        "skills/b-gap/SKILL.md",
+        "skills/c-overlap/SKILL.md",
+        "variants/antigravity/d-mismatch/SKILL.md",
+        "variants/antigravity/e-alone/SKILL.md",
+    ]
+    assert len({message for _, message in found}) == 6
+
+
+@pytest.mark.parametrize("broken_side", ["common", "variant"])
+def test_v21_malformed_compatibility_is_left_to_v15(tmp_path: Path, broken_side: str) -> None:
+    """A declaration V15 rejects is not reported a second time as V21."""
+    malformed = "antigravity, unknown-harness"
+    write_skill(
+        tmp_path, compatibility=malformed if broken_side == "common" else ALL_BUT_ANTIGRAVITY
+    )
+    write_variant(tmp_path, compatibility=malformed if broken_side == "variant" else "antigravity")
+    violations = validate_repository(tmp_path)
+    expected_path = COMMON_PATH if broken_side == "common" else VARIANT_PATH
+    assert [(v.check, v.path) for v in violations] == [("V15", expected_path)]
+
+
+@pytest.mark.parametrize("broken_side", ["common", "variant"])
+def test_v21_unparseable_skill_is_left_to_v02(tmp_path: Path, broken_side: str) -> None:
+    """A ``SKILL.md`` that cannot be read declares nothing V21 could judge."""
+    broken = {"raw_content": "no frontmatter\n"}
+    write_skill(
+        tmp_path,
+        compatibility=ALL_BUT_ANTIGRAVITY,
+        **(broken if broken_side == "common" else {}),
+    )
+    write_variant(tmp_path, **(broken if broken_side == "variant" else {}))
+    violations = validate_repository(tmp_path)
+    expected_path = COMMON_PATH if broken_side == "common" else VARIANT_PATH
+    assert [(v.check, v.path) for v in violations] == [("V02", expected_path)]
+
+
+# --------------------------------------------------------------------------- #
+# V18: targets under variants/
+# --------------------------------------------------------------------------- #
+
+
+def test_v18_variant_target_is_read_from_the_repository_root(tmp_path: Path) -> None:
+    """A path starting with ``variants/`` is not looked up below ``skills/``."""
+    _write_skills_file(tmp_path, "a/references/x.md", "# 表題\n")
+    _write_skills_file(tmp_path, "../variants/antigravity/a/references/x.md", "# 表題\n")
+    groups = _files_group("a/references/x.md", "variants/antigravity/a/references/x.md")
+    assert _shared_text_violations(tmp_path, groups) == []
+
+
+def test_v18_differing_variant_target_is_reported_by_its_own_path(tmp_path: Path) -> None:
+    """The label is the path from the repository root, for a missing file as well."""
+    _write_skills_file(tmp_path, "a/references/x.md", "# 表題\n")
+    _write_skills_file(tmp_path, "../variants/codex/a/references/x.md", "# 別の表題\n")
+    groups = _files_group(
+        "a/references/x.md",
+        "variants/antigravity/a/references/x.md",
+        "variants/codex/a/references/x.md",
+    )
+    violations = _shared_text_violations(tmp_path, groups)
+    assert [(v.path, v.line) for v in violations] == [
+        ("variants/antigravity/a/references/x.md", None),
+        ("variants/codex/a/references/x.md", 1),
+    ]
+
+
+def test_v18_skill_whose_name_starts_like_the_variants_folder_stays_under_skills() -> None:
+    """Only the whole path part ``variants`` selects the other root."""
+    assert validate.SharedTextTarget("variants-tool/SKILL.md").label == (
+        "skills/variants-tool/SKILL.md"
+    )
+    assert validate.SharedTextTarget("variants/codex/a/SKILL.md").label == (
+        "variants/codex/a/SKILL.md"
+    )
+
+
+# --------------------------------------------------------------------------- #
 # V00: the repository holds at least the expected number of skills
 # --------------------------------------------------------------------------- #
 
@@ -2162,6 +2574,37 @@ def test_v00_missing_skills_directory_is_violation(tmp_path: Path) -> None:
     """A repository without a ``skills/`` directory at all is reported as V00."""
     violations = validate_repository(tmp_path, min_skills=1)
     assert "V00" in _check_ids(violations)
+
+
+def test_v00_too_few_variants_is_violation(tmp_path: Path) -> None:
+    """Fewer variants than ``min_variants`` is reported against ``variants``."""
+    write_skill(tmp_path)
+    violations = validate_repository(tmp_path, min_variants=1)
+    assert [(v.check, v.path) for v in violations] == [("V00", "variants")]
+    assert "at least 1" in violations[0].message
+
+
+def test_v00_variants_do_not_count_as_skills(tmp_path: Path) -> None:
+    """``min_skills`` keeps counting ``skills/`` alone."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path)
+    violations = validate_repository(tmp_path, min_skills=2, min_variants=1)
+    assert [(v.check, v.path) for v in violations] == [("V00", "skills")]
+
+
+def test_main_min_variants_reaches_the_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The command-line option turns a missing variant into a V00 failure."""
+    build_manifest_repo(tmp_path)
+    monkeypatch.setattr(validate, "__file__", str(tmp_path / "tools" / "validate.py"))
+    # The registered groups name files of the real repository.
+    monkeypatch.setattr(validate, "check_shared_text", lambda repo_root: [])
+
+    assert validate.main([]) == 0
+    capsys.readouterr()
+    assert validate.main(["--min-variants", "1"]) == 1
+    assert capsys.readouterr().out.startswith("variants:-: V00: ")
 
 
 def test_validate_repository_reports_violations_from_every_skill(tmp_path: Path) -> None:
@@ -2296,6 +2739,52 @@ def test_v13_ungeneratable_manifests_surface_through_validate_repository(tmp_pat
     (tmp_path / "VERSION").unlink()
     violations = validate_repository(tmp_path, min_skills=1, verify_manifests=True)
     assert "V13" in _check_ids(violations)
+
+
+def _build_variant_manifest_repo(tmp_path: Path) -> Path:
+    """Materialise a skill with an Antigravity variant and fresh manifests."""
+    write_skill(tmp_path, compatibility=ALL_BUT_ANTIGRAVITY)
+    write_variant(tmp_path)
+    write_project_version(tmp_path)
+    manifests.write_manifests(tmp_path)
+    return tmp_path / "variants" / "antigravity" / "index.json"
+
+
+def test_v13_freshly_generated_variant_index_is_valid(tmp_path: Path) -> None:
+    """Generating the manifests covers the variant index too."""
+    index_path = _build_variant_manifest_repo(tmp_path)
+    assert index_path.is_file()
+    assert validate_repository(tmp_path, min_variants=1, verify_manifests=True) == []
+
+
+@pytest.mark.parametrize("damage", ["edited", "missing"])
+def test_v13_variant_index_out_of_date_is_violation(tmp_path: Path, damage: str) -> None:
+    """A hand-edited or missing variant index is V13, like ``skills/index.json``."""
+    index_path = _build_variant_manifest_repo(tmp_path)
+    if damage == "edited":
+        index_path.write_text('{"skills": []}\n', encoding="utf-8")
+    else:
+        index_path.unlink()
+    violations = validate_repository(tmp_path, verify_manifests=True)
+    assert [(v.check, v.path) for v in violations] == [("V13", "variants/antigravity/index.json")]
+
+
+def test_v13_variant_index_without_variants_is_violation(tmp_path: Path) -> None:
+    """An index left behind by a removed variant would still be served."""
+    build_manifest_repo(tmp_path)
+    index_path = tmp_path / "variants" / "antigravity" / "index.json"
+    index_path.parent.mkdir(parents=True)
+    index_path.write_text('{\n  "skills": []\n}\n', encoding="utf-8")
+    violations = validate_repository(tmp_path, verify_manifests=True)
+    assert [(v.check, v.path) for v in violations] == [("V13", "variants/antigravity/index.json")]
+
+
+def test_v13_misspelt_harness_folder_is_left_to_v21(tmp_path: Path) -> None:
+    """The index inside a misspelt folder is not a second fault."""
+    index_path = _build_variant_manifest_repo(tmp_path)
+    index_path.parent.rename(tmp_path / "variants" / "antigravty")
+    violations = validate_repository(tmp_path, verify_manifests=True)
+    assert [(v.check, v.path) for v in violations] == [("V21", "variants/antigravty")]
 
 
 # --------------------------------------------------------------------------- #
@@ -2461,3 +2950,79 @@ def test_validate_repository_reports_manifest_violations_last(tmp_path: Path) ->
     assert checks[0] == "V00"
     assert checks[-1] == "V13"
     assert checks.index("V06") < checks.index("V13")
+
+
+# --------------------------------------------------------------------------- #
+# V20: files fit in one Antigravity read
+# --------------------------------------------------------------------------- #
+
+
+def _v20(violations: Sequence[Violation]) -> list[str]:
+    """Return the paths of the V20 violations, in report order."""
+    return [violation.path for violation in violations if violation.check == "V20"]
+
+
+def _pad_to(path: Path, size: int) -> None:
+    """Append ASCII to the file until it is exactly ``size`` bytes long."""
+    missing = size - path.stat().st_size
+    assert missing >= 0
+    with path.open("ab") as file:
+        file.write(b"x" * missing)
+
+
+@pytest.mark.parametrize(("extra", "expected"), [(0, []), (1, [f"skills/{DEFAULT_NAME}/SKILL.md"])])
+def test_v20_skill_md_byte_limit_is_inclusive(
+    tmp_path: Path, extra: int, expected: list[str]
+) -> None:
+    """Exactly 46,080 bytes still fit; one more does not."""
+    skill_dir = write_skill(tmp_path)
+    _pad_to(skill_dir / "SKILL.md", 46_080 + extra)
+    assert _v20(validate_skill(skill_dir, tmp_path)) == expected
+
+
+def test_v20_counts_bytes_not_characters(tmp_path: Path) -> None:
+    """Japanese text takes three bytes a character, and bytes are what is capped."""
+    skill_dir = write_skill(tmp_path, extra_files={"references/a.md": "あ" * 16_000})
+    assert _v20(validate_skill(skill_dir, tmp_path)) == [f"skills/{DEFAULT_NAME}/references/a.md"]
+
+
+@pytest.mark.parametrize(("lines", "is_reported"), [(800, False), (801, True)])
+def test_v20_reference_line_limit_is_inclusive(
+    tmp_path: Path, lines: int, is_reported: bool
+) -> None:
+    """The line limit holds for small files too, nested ones included."""
+    skill_dir = write_skill(tmp_path, extra_files={"references/deep/a.md": "x\n" * lines})
+    reported = _v20(validate_skill(skill_dir, tmp_path))
+    assert reported == ([f"skills/{DEFAULT_NAME}/references/deep/a.md"] if is_reported else [])
+
+
+def test_v20_other_folders_are_not_checked(tmp_path: Path) -> None:
+    """A script is run, not read as instructions."""
+    skill_dir = write_skill(tmp_path, extra_files={"scripts/a.py": "x = 1\n" * 900})
+    assert _v20(validate_skill(skill_dir, tmp_path)) == []
+
+
+@pytest.mark.parametrize(
+    ("compatibility", "is_checked"),
+    [("claude-code, codex, opencode", False), ("codex, antigravity", True)],
+)
+def test_v20_follows_the_declared_harnesses(
+    tmp_path: Path, compatibility: str, is_checked: bool
+) -> None:
+    """Only a skill that Antigravity can load has to respect its limits."""
+    skill_dir = write_skill(
+        tmp_path, compatibility=compatibility, extra_files={"references/a.md": "x" * 46_081}
+    )
+    assert bool(_v20(validate_skill(skill_dir, tmp_path))) is is_checked
+
+
+def test_v20_applies_to_variants(tmp_path: Path) -> None:
+    """A variant for Antigravity is checked like a skill."""
+    skill_dir = write_skill(
+        tmp_path,
+        compatibility="antigravity",
+        parent="variants/antigravity",
+        extra_files={"references/a.md": "x" * 46_081},
+    )
+    expected = [f"variants/antigravity/{DEFAULT_NAME}/references/a.md"]
+    assert _v20(validate_skill(skill_dir, tmp_path)) == expected

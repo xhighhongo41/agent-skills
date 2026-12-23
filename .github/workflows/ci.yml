@@ -34,3 +34,25 @@ jobs:
       # contributor runs locally is the command CI runs.
       - name: Run every check
         run: bash tools/check.sh
+
+  # competition/scripts/exclusive.py locks files, detaches processes and stops
+  # process trees in a different way on Windows, so its tests run there as well.
+  exclusive-windows:
+    name: Exclusive-run script on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Test the script
+        run: python -m pytest tools/test_exclusive.py -v

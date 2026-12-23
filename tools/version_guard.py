@@ -10,9 +10,15 @@ Two release rules are enforced, both comparing the committed tree against the
 most recent release tag:
 
 * a skill whose folder changed must no longer declare the ``metadata.version`` it
-  declared at the tag;
-* any change under ``skills/`` must be accompanied by a change to ``VERSION``,
-  because plugin users only receive an update when the project version rises.
+  declared at the tag; a variant (``variants/<harness>/<name>/``) is a skill of
+  its own here;
+* any change under ``skills/`` or ``variants/`` must be accompanied by a change to
+  ``VERSION``, because plugin users only receive an update when the project version
+  rises.
+
+A skill that changed while a variant of it stayed as it was gets a warning, which
+does not affect the exit code: the variant may need the same change, but only a
+reader can tell.
 
 Whether the new number is *greater* is not judged here: ``validate.py`` already
 pins the format, and a deliberate re-numbering is a human decision.
@@ -50,6 +56,10 @@ import yaml
 #: only what is committed can reach a user.
 HEAD_REF = "HEAD"
 
+#: Folders that hold skills, each with the number of path parts that make up one
+#: skill folder: ``skills/<name>`` and ``variants/<harness>/<name>``.
+SKILL_TREES: dict[str, int] = {validate.SKILLS_DIRNAME: 2, validate.VARIANTS_DIRNAME: 3}
+
 #: Upper bound for a single git invocation. A hung git would otherwise stall CI
 #: for as long as the job allows.
 GIT_TIMEOUT_SECONDS = 30
@@ -70,11 +80,13 @@ class Finding:
 
     Attributes:
         subject: What the finding is about, as a repository-relative path such as
-            ``"skills/skill-sync"`` or ``"VERSION"``.
+            ``"skills/skill-sync"``, ``"variants/antigravity/skill-sync"`` or
+            ``"VERSION"``.
         message: Human-readable description of what changed and what was not
             bumped.
-        is_warning: ``True`` when the check could not be completed rather than
-            failed. Warnings are reported but do not fail the build.
+        is_warning: ``True`` when the check could not be completed, or found
+            something a reader has to judge, rather than failed. Warnings are
+            reported but do not fail the build.
     """
 
     subject: str
@@ -178,8 +190,11 @@ def changed_paths(repo_root: Path, ref: str) -> list[str]:
     """
     # ``core.quotepath=off`` keeps non-ASCII paths readable and, more
     # importantly, unescaped, so that prefix matching on them is reliable.
+    # ``--no-renames`` lists both ends of a move: with rename detection git names
+    # the destination only, and the skill that lost the file would look unchanged.
     status, stdout = _run_git(
-        repo_root, ["-c", "core.quotepath=off", "diff", "--name-only", ref, HEAD_REF]
+        repo_root,
+        ["-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", ref, HEAD_REF],
     )
     if status != 0:
         return []
@@ -187,6 +202,33 @@ def changed_paths(repo_root: Path, ref: str) -> list[str]:
     if text is None:
         return []
     return [line for line in text.splitlines() if line]
+
+
+def variant_folders(repo_root: Path, ref: str) -> list[str]:
+    """List the variants committed at ``ref``.
+
+    Args:
+        repo_root: Root of the git checkout.
+        ref: Revision to look at.
+
+    Returns:
+        The repository-relative folders (``variants/<harness>/<name>``) that hold
+        a ``SKILL.md``, sorted. Empty when there is none and also when git cannot
+        answer the question.
+    """
+    tree = validate.VARIANTS_DIRNAME
+    status, stdout = _run_git(
+        repo_root,
+        ["-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", ref, "--", f"{tree}/"],
+    )
+    if status != 0:
+        return []
+    folders = []
+    for path in (_decode(stdout) or "").splitlines():
+        folder, _, filename = path.rpartition("/")
+        if filename == validate.SKILL_FILENAME and folder.count("/") + 1 == SKILL_TREES[tree]:
+            folders.append(folder)
+    return sorted(folders)
 
 
 def read_blob(repo_root: Path, ref: str, rel_path: str) -> str | None:
@@ -251,9 +293,11 @@ def _summarise(paths: Sequence[str], limit: int = 3) -> str:
     return f"{shown}, and {remaining} more" if remaining > 0 else shown
 
 
-def _check_skill(repo_root: Path, ref: str, name: str, changed: Sequence[str]) -> list[Finding]:
-    """Compare one changed skill's ``metadata.version`` between ``ref`` and ``HEAD``."""
-    subject = f"{validate.SKILLS_DIRNAME}/{name}"
+def _check_skill(repo_root: Path, ref: str, subject: str, changed: Sequence[str]) -> list[Finding]:
+    """Compare one changed skill's ``metadata.version`` between ``ref`` and ``HEAD``.
+
+    ``subject`` is the skill's repository-relative folder, in either tree.
+    """
     rel_path = f"{subject}/{validate.SKILL_FILENAME}"
 
     baseline_text = read_blob(repo_root, ref, rel_path)
@@ -294,6 +338,30 @@ def _check_skill(repo_root: Path, ref: str, name: str, changed: Sequence[str]) -
     ]
 
 
+def _check_variants_left_behind(
+    repo_root: Path, ref: str, changed_folders: Sequence[str]
+) -> list[Finding]:
+    """Warn about variants that stayed as they were while their common skill changed.
+
+    A variant added since ``ref`` is never among them: all its files count as
+    changed.
+    """
+    findings = []
+    for folder in variant_folders(repo_root, HEAD_REF):
+        common = f"{validate.SKILLS_DIRNAME}/{folder.rpartition('/')[2]}"
+        if folder in changed_folders or common not in changed_folders:
+            continue
+        findings.append(
+            Finding(
+                folder,
+                f"{common} changed since {ref} but this variant of it did not. "
+                f"Check whether the variant needs the same change.",
+                is_warning=True,
+            )
+        )
+    return findings
+
+
 def _check_project_version(repo_root: Path, ref: str, changed: Sequence[str]) -> list[Finding]:
     """Compare the top-level ``VERSION`` between ``ref`` and ``HEAD``."""
     version_file = manifests.VERSION_FILENAME
@@ -312,10 +380,13 @@ def _check_project_version(repo_root: Path, ref: str, changed: Sequence[str]) ->
     baseline_version = baseline_text.strip()
     if baseline_version != head_text.strip():
         return []
+    trees = " and ".join(
+        f"{tree}/" for tree in SKILL_TREES if any(path.startswith(f"{tree}/") for path in changed)
+    )
     return [
         Finding(
             version_file,
-            f"{len(changed)} file(s) under {validate.SKILLS_DIRNAME}/ changed since {ref} "
+            f"{len(changed)} file(s) under {trees} changed since {ref} "
             f"({_summarise(changed)}) but {version_file} is still {baseline_version!r}. "
             f"Plugin users only receive an update when the project version rises.",
         )
@@ -330,29 +401,31 @@ def check_version_bumps(repo_root: Path, ref: str) -> list[Finding]:
         ref: Baseline revision, normally the most recent release tag.
 
     Returns:
-        Findings in a stable order: per-skill findings by skill name, then the
-        project-level ``VERSION`` finding. Empty when nothing is wrong.
+        Findings in a stable order: per-skill findings by folder (``skills/``
+        before ``variants/``), then the warnings about variants left behind, then
+        the project-level ``VERSION`` finding. Empty when nothing is wrong.
     """
-    skills_prefix = f"{validate.SKILLS_DIRNAME}/"
-    changed_under_skills = [
-        path for path in changed_paths(repo_root, ref) if path.startswith(skills_prefix)
-    ]
-    if not changed_under_skills:
+    changed_in_trees: list[str] = []
+    changed_by_folder: dict[str, list[str]] = {}
+    for path in changed_paths(repo_root, ref):
+        parts = path.split("/")
+        depth = SKILL_TREES.get(parts[0])
+        if depth is None or len(parts) < 2:
+            continue
+        changed_in_trees.append(path)
+        # Only a file inside a skill folder belongs to a skill; anything shallower
+        # is a loose file such as the generated ``skills/index.json``, which still
+        # counts as a change for the project-version rule.
+        if len(parts) > depth:
+            changed_by_folder.setdefault("/".join(parts[:depth]), []).append(path)
+    if not changed_in_trees:
         return []
 
-    changed_by_skill: dict[str, list[str]] = {}
-    for path in changed_under_skills:
-        parts = path.split("/")
-        # Only ``skills/<name>/<file>`` belongs to a skill; anything shallower is
-        # a loose file such as the generated ``skills/index.json``, which still
-        # counts as a change under ``skills/`` for the project-version rule.
-        if len(parts) >= 3:
-            changed_by_skill.setdefault(parts[1], []).append(path)
-
     findings: list[Finding] = []
-    for name in sorted(changed_by_skill):
-        findings.extend(_check_skill(repo_root, ref, name, changed_by_skill[name]))
-    findings.extend(_check_project_version(repo_root, ref, changed_under_skills))
+    for folder in sorted(changed_by_folder):
+        findings.extend(_check_skill(repo_root, ref, folder, changed_by_folder[folder]))
+    findings.extend(_check_variants_left_behind(repo_root, ref, sorted(changed_by_folder)))
+    findings.extend(_check_project_version(repo_root, ref, changed_in_trees))
     return findings
 
 
@@ -407,7 +480,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if any(not finding.is_warning for finding in findings):
         return 1
 
-    print(f"version_guard: every change under {validate.SKILLS_DIRNAME}/ since {ref} is versioned.")
+    trees = " and ".join(f"{tree}/" for tree in SKILL_TREES)
+    print(f"version_guard: every change under {trees} since {ref} is versioned.")
     return 0
 
 

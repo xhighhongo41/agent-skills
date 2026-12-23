@@ -14,7 +14,8 @@ one-line summary:
   branch.
 * ``Account``: whether the active ``gh`` account owns the ``origin`` repository.
 * ``G1 versions``: ``VERSION``, the marketplace entry, the skill versions in
-  ``skills/index.json`` and the changelog rows of both READMEs.
+  ``skills/index.json`` and in the index of every harness that has variants, and
+  the changelog rows of both READMEs.
 * ``G2 manifests``: whether the committed manifests match the generated ones.
 * ``G4 checks``: the result of ``bash tools/check.sh``.
 * ``G5 clean``: an empty ``git status`` and a branch level with its upstream.
@@ -568,11 +569,15 @@ def _check_marketplace(repo_root: Path, version: str) -> Result:
     return Result(SECTION_VERSIONS, Status.PASS, f"{label} plugin version is {version}")
 
 
-def _check_index(repo_root: Path) -> Result:
-    """Compare every skill version in ``skills/index.json`` with its ``SKILL.md``."""
-    label = manifests.INDEX_RELPATH.as_posix()
+def _check_index(repo_root: Path, index_relpath: Path) -> Result:
+    """Compare every skill version in one index with the ``SKILL.md`` it lists.
+
+    The skill folders are looked up next to the index, which is where an
+    installer finds them.
+    """
+    label = index_relpath.as_posix()
     try:
-        document = _load_json(repo_root / manifests.INDEX_RELPATH)
+        document = _load_json(repo_root / index_relpath)
     except ValueError as exc:
         return Result(SECTION_VERSIONS, Status.FAIL, f"{label}: {exc}")
     skills = document.get("skills") if isinstance(document, dict) else None
@@ -588,7 +593,7 @@ def _check_index(repo_root: Path) -> Result:
             problems.append(f"invalid entry name {name!r}")
             continue
         indexed = entry.get("version")
-        skill_path = repo_root / validate.SKILLS_DIRNAME / name / validate.SKILL_FILENAME
+        skill_path = repo_root / index_relpath.parent / name / validate.SKILL_FILENAME
         try:
             declared = version_guard.declared_version(skill_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
@@ -635,13 +640,21 @@ def check_version_declarations(repo_root: Path, version: str) -> list[Result]:
         version: Version being released, ``X.Y.Z``.
 
     Returns:
-        One row each for ``VERSION``, the marketplace manifest, the skill index
-        and each README, in that order. Each detail starts with the file name.
+        One row each for ``VERSION``, the marketplace manifest, the skill index,
+        the index of each harness that has variants, and each README, in that
+        order. Each detail starts with the file name.
     """
+    index_relpaths = [
+        manifests.INDEX_RELPATH,
+        *(
+            manifests.variant_index_relpath(harness)
+            for harness in manifests.variant_index_harnesses(repo_root)
+        ),
+    ]
     return [
         _check_version_file(repo_root, version),
         _check_marketplace(repo_root, version),
-        _check_index(repo_root),
+        *(_check_index(repo_root, index_relpath) for index_relpath in index_relpaths),
         *(_check_changelog(repo_root, filename, version) for filename in README_FILENAMES),
     ]
 

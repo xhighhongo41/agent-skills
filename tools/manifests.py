@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Generate and verify the install manifests that this repository ships.
 
-Two agents install skills straight from this repository over HTTP, each through
-its own manifest:
+Agents install skills straight from this repository over HTTP, each through its
+own manifest:
 
 * ``skills/index.json`` — OpenCode's ``skills`` setting (remote skill sources).
   It must sit next to the skill folders because OpenCode derives every download
   URL from the directory that holds the manifest.
+* ``variants/<harness>/index.json`` — the same format, one file per harness that
+  has variants: skills replacing the one of the same name in ``skills/`` there.
 * ``.claude-plugin/marketplace.json`` — Claude Code's plugin marketplace.
 
-Both files are *generated* from the skills themselves plus the project version in
+All of them are *generated* from the skills themselves plus the project version in
 ``VERSION``; they are never hand-edited.  Because the agents fetch the files as
 they are committed, generation happens locally and the result is committed.  CI
 does not write: it regenerates and fails when the committed bytes differ, which
@@ -31,7 +33,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -46,9 +48,13 @@ import validate
 #: ``SKILL.md`` and are a separate axis.
 VERSION_FILENAME = "VERSION"
 
+#: Name of a generated skill index.  It always sits next to the skill folders it
+#: lists, because every download URL is derived from its own location.
+INDEX_FILENAME = "index.json"
+
 #: Generated manifest consumed by OpenCode's ``skills`` setting (remote skill
 #: sources).
-INDEX_RELPATH = Path(validate.SKILLS_DIRNAME) / "index.json"
+INDEX_RELPATH = Path(validate.SKILLS_DIRNAME) / INDEX_FILENAME
 
 #: Generated manifest consumed by Claude Code's plugin marketplace.
 MARKETPLACE_RELPATH = Path(".claude-plugin") / "marketplace.json"
@@ -252,14 +258,16 @@ def _targets_index_harness(doc: validate.SkillDoc) -> bool:
     return INDEX_HARNESS in validate.parse_compatibility(value)
 
 
-def build_index(repo_root: Path) -> dict[str, Any]:
-    """Build the OpenCode manifest.
+def _build_skill_index(
+    repo_root: Path,
+    skill_dirs: Sequence[Path],
+    is_listed: Callable[[validate.SkillDoc], bool] = lambda doc: True,
+) -> dict[str, Any]:
+    """Build an index of ``skill_dirs``, the format every ``index.json`` shares.
 
-    Only the skills this manifest may serve are listed: one that restricts
-    itself with ``compatibility`` to harnesses other than :data:`INDEX_HARNESS`
-    is left out.  The requirements every skill must meet are checked first, so
-    an omitted skill is still refused when it cannot be parsed or declares no
-    version — being unlisted is not a way to escape them.
+    The requirements every skill must meet are checked before ``is_listed`` is
+    asked, so an omitted skill is still refused when it cannot be parsed or
+    declares no version — being unlisted is not a way to escape them.
 
     Each entry repeats the skill's own ``compatibility`` when it declares one,
     because an installer reading the manifest never sees the frontmatter and
@@ -275,7 +283,10 @@ def build_index(repo_root: Path) -> dict[str, Any]:
     itself does not read this key.
 
     Args:
-        repo_root: Repository root (the directory containing ``skills/``).
+        repo_root: Repository root.
+        skill_dirs: The skill folders to consider.
+        is_listed: Tells whether a parsed skill goes into the index. Lists every
+            skill by default.
 
     Returns:
         The manifest as
@@ -288,9 +299,6 @@ def build_index(repo_root: Path) -> dict[str, Any]:
     Raises:
         ManifestError: When a skill cannot be parsed or declares no version.
     """
-    skills_root = repo_root / validate.SKILLS_DIRNAME
-    skill_dirs = validate.discover_skill_dirs(skills_root)
-
     entries: list[dict[str, Any]] = []
     for skill_dir in skill_dirs:
         doc, violations = validate.load_skill(skill_dir, repo_root)
@@ -302,16 +310,17 @@ def build_index(repo_root: Path) -> dict[str, Any]:
         if version is None:
             raise ManifestError(f"{doc.rel_path} has no 'metadata.version'.")
 
-        if not _targets_index_harness(doc):
+        if not is_listed(doc):
             continue
 
         name = doc.declared_name if doc.declared_name is not None else skill_dir.name
         entry: dict[str, Any] = {"name": name, "version": version}
         # The value is copied exactly as written, spacing and order included:
         # ``V15`` has already fixed the vocabulary, so re-spelling it here would
-        # only make the manifest disagree with the ``SKILL.md`` it came from.  A
-        # declaration that is present but unusable cannot reach this point, the
-        # filter above having dropped it, so ``None`` means "not declared".
+        # only make the manifest disagree with the ``SKILL.md`` it came from.
+        # ``None`` means "not declared": ``skills/index.json`` filters out a
+        # declaration that is present but unusable, and in a variant ``V15``
+        # fails the build over it.
         declared_compatibility = doc.declared_compatibility
         if declared_compatibility is not None:
             entry["compatibility"] = declared_compatibility
@@ -327,6 +336,74 @@ def build_index(repo_root: Path) -> dict[str, Any]:
     # order must follow the declared ``name``, so it is sorted again explicitly.
     entries.sort(key=lambda entry: entry["name"])
     return {"skills": entries}
+
+
+def build_index(repo_root: Path) -> dict[str, Any]:
+    """Build the OpenCode manifest.
+
+    Only the skills this manifest may serve are listed: one that restricts
+    itself with ``compatibility`` to harnesses other than :data:`INDEX_HARNESS`
+    is left out.
+
+    Args:
+        repo_root: Repository root (the directory containing ``skills/``).
+
+    Returns:
+        The manifest in the format of :func:`_build_skill_index`.
+
+    Raises:
+        ManifestError: When a skill cannot be parsed or declares no version.
+    """
+    skill_dirs = validate.discover_skill_dirs(repo_root / validate.SKILLS_DIRNAME)
+    return _build_skill_index(repo_root, skill_dirs, _targets_index_harness)
+
+
+def variant_index_relpath(harness: str) -> Path:
+    """Return the repository-relative path of the index of one harness's variants.
+
+    Args:
+        harness: A key of :data:`validate.KNOWN_HARNESSES`.
+
+    Returns:
+        ``variants/<harness>/index.json``.
+    """
+    return Path(validate.VARIANTS_DIRNAME) / harness / INDEX_FILENAME
+
+
+def variant_index_harnesses(repo_root: Path) -> list[str]:
+    """Return the harnesses that have at least one variant and so get an index.
+
+    A folder that is not a key of :data:`validate.KNOWN_HARNESSES` is left out:
+    ``V21`` reports the folder itself, and no agent would look for its index.
+
+    Args:
+        repo_root: Repository root (the directory containing ``variants/``).
+
+    Returns:
+        The harness keys, sorted. Empty when there is no variant.
+    """
+    found = {variant_dir.parent.name for variant_dir in validate.discover_variant_dirs(repo_root)}
+    return sorted(found & set(validate.KNOWN_HARNESSES))
+
+
+def build_variant_index(repo_root: Path, harness: str) -> dict[str, Any]:
+    """Build the index of the variants written for one harness.
+
+    Every variant in the harness folder is listed. ``V21`` guarantees that each
+    declares exactly that harness, so there is nothing to filter.
+
+    Args:
+        repo_root: Repository root (the directory containing ``variants/``).
+        harness: Name of the harness folder.
+
+    Returns:
+        The manifest in the format of :func:`_build_skill_index`.
+
+    Raises:
+        ManifestError: When a variant cannot be parsed or declares no version.
+    """
+    harness_root = repo_root / validate.VARIANTS_DIRNAME / harness
+    return _build_skill_index(repo_root, validate.discover_skill_dirs(harness_root))
 
 
 def build_marketplace(repo_root: Path) -> dict[str, Any]:
@@ -379,13 +456,21 @@ def manifest_targets(repo_root: Path) -> list[tuple[Path, str]]:
         repo_root: Repository root.
 
     Returns:
-        Pairs of (absolute path, expected file content).
+        Pairs of (absolute path, expected file content): the skill index, one
+        index per harness that has variants, then the marketplace manifest.
 
     Raises:
         ManifestError: When a manifest cannot be generated.
     """
     return [
         (repo_root / INDEX_RELPATH, render(build_index(repo_root))),
+        *(
+            (
+                repo_root / variant_index_relpath(harness),
+                render(build_variant_index(repo_root, harness)),
+            )
+            for harness in variant_index_harnesses(repo_root)
+        ),
         (repo_root / MARKETPLACE_RELPATH, render(build_marketplace(repo_root))),
     ]
 
@@ -420,16 +505,18 @@ def write_manifests(repo_root: Path) -> list[Path]:
 def check_manifests(repo_root: Path) -> list[ManifestMismatch]:
     """Compare the committed manifests against freshly generated ones.
 
-    Also reports a committed ``.claude-plugin/plugin.json``, which must not
-    exist: its ``version`` would take precedence over the marketplace entry's
-    without any warning.
+    Also reports two kinds of file that must not exist: an index left in a
+    harness folder that has no variant any more, and a committed
+    ``.claude-plugin/plugin.json``, whose ``version`` would take precedence over
+    the marketplace entry's without any warning.
 
     Args:
         repo_root: Repository root.
 
     Returns:
-        One mismatch per problem found, in manifest path order. Empty when the
-        committed files are exactly what the generator produces.
+        One mismatch per problem found, in the order of :func:`manifest_targets`
+        and then the files that must not exist. Empty when the committed files
+        are exactly what the generator produces.
 
     Raises:
         ManifestError: When a manifest cannot be generated at all, which is a
@@ -447,6 +534,17 @@ def check_manifests(repo_root: Path) -> list[ManifestMismatch]:
         if path.read_bytes() != expected_text.encode("utf-8"):
             mismatches.append(
                 ManifestMismatch(rel_path, "Committed file does not match the generated manifest.")
+            )
+
+    for harness in sorted(set(validate.KNOWN_HARNESSES) - set(variant_index_harnesses(repo_root))):
+        rel_path = variant_index_relpath(harness)
+        if (repo_root / rel_path).is_file():
+            mismatches.append(
+                ManifestMismatch(
+                    str(rel_path),
+                    f"Must not exist: '{rel_path.parent}' holds no variant, so nothing "
+                    "generates this file. Delete it.",
+                )
             )
 
     plugin_json_path = repo_root / PLUGIN_JSON_RELPATH

@@ -18,8 +18,9 @@ tested with:
 | Agent | Skill directory |
 |---|---|
 | [Claude Code](https://code.claude.com) | `~/.claude/skills/` (Windows: `%USERPROFILE%\.claude\skills\`) |
-| [OpenAI Codex](https://learn.chatgpt.com/docs/build-skills) | `~/.codex/skills/` (or `$CODEX_HOME/skills/`), where the bundled `skill-installer` installs. Codex's source code marks this location as deprecated but still reads it. Codex also reads `~/.agents/skills/`, a directory OpenCode reads too |
+| [OpenAI Codex](https://learn.chatgpt.com/docs/build-skills) | `~/.codex/skills/` (or `$CODEX_HOME/skills/`), where the bundled `skill-installer` installs. Codex's source code marks this location as deprecated but still reads it. Codex also reads `~/.agents/skills/`, a directory OpenCode and Antigravity read too |
 | [OpenCode](https://opencode.ai) | `~/.config/opencode/skills/` (same path on Windows) |
+| [Google Antigravity](https://antigravity.google) | `~/.gemini/config/skills/` (Windows: `%USERPROFILE%\.gemini\config\skills\`). The Antigravity app, CLI and IDE all read this directory. The skills here are written for the CLI, from Google's documentation, and were tried on CLI 1.6.2 on macOS: installing with `skill-sync`, removing a skill, and the exclusive-run script of `competition` all worked. The app, the IDE and Windows have not been tried. Take `skill-sync` from `variants/antigravity/`, not from `skills/` ([why](#one-name-two-versions)) |
 
 Any other tool that reads the Agent Skills format should work too.
 
@@ -35,7 +36,7 @@ Any other tool that reads the Agent Skills format should work too.
 | `version-start` | any | Opens a new version: first checks where the version stands (untouched, already started, already released, a skipped or foreign number), then reads the project docs and the handover document, surveys the codebase, creates the branch, and drafts an implementation plan. Raises only the Critical handovers; asks its questions in plain language, with code names only as a footnote. Resumes a design that was interrupted. Stops before implementing. |
 | `version-implement` | any | Drives a fixed plan to completion: an entry gate that checks the version's state, a cycle per task, a decision tree that says when to keep going and when to stop and ask. Sorts the handovers it leaves into Critical / Recommended / Optional. After an interruption it reconciles the record with the commits and resumes from the right task, never discarding uncommitted work. |
 | `version-release` | any | Runs the release checklist: an entry gate that refuses a version not yet implemented or already released and resumes an interrupted release from the first unfinished gate, then version-bump detection, a check that everything published *from* the repo (package and container registries, static hosting, manifests fetched by URL) will carry the new version, doc sync, verification, PR, merge, tag, draft release notes, and a sweep of the handover document that drops what the release made obsolete. |
-| `skill-sync` | any | Lists which agent on your machine holds which version of each skill, compares against this repository, and updates the ones you pick, writing only inside its own agent's config directory. The comparison covers every file in a skill's folder, scripts and reference documents included. A copy whose version matches but whose content does not is reported as *content differs* and left out of the update by default. A skill that names a target agent is checked against the agent running it, so one meant for somewhere else stays out of the candidates. Remembers, per agent, which skills you want and which you don't, so an unwanted skill is not offered again on every run. Skills registered from other repositories are checked against their origin: an update is reported when the origin's version, the body or any bundled file has changed. When a skill declares external references (material it reads from other authors' repositories), `skill-sync` fetches them at install time and keeps them current. Before it places anything it has fetched, it audits the new and changed files and reports its concerns. |
+| `skill-sync` | any (Antigravity has [its own version](#one-name-two-versions)) | Lists which agent on your machine holds which version of each skill, compares against this repository, and updates the ones you pick, writing only inside its own agent's config directory. The comparison covers every file in a skill's folder, scripts and reference documents included. A copy whose version matches but whose content does not is reported as *content differs* and left out of the update by default. A skill that names a target agent is checked against the agent running it, so one meant for somewhere else stays out of the candidates. Remembers, per agent, which skills you want and which you don't, so an unwanted skill is not offered again on every run. Skills registered from other repositories are checked against their origin: an update is reported when the origin's version, the body or any bundled file has changed. When a skill declares external references (material it reads from other authors' repositories), `skill-sync` fetches them at install time and keeps them current. Before it places anything it has fetched, it audits the new and changed files and reports its concerns. |
 | `register-external-skill` | any | Brings a skill published in someone else's repository into your agent: clones the repository, lists the skills it carries, flags the ones meant for a different agent, audits what it is about to place and reports its concerns, and patches only the frontmatter when it is missing or inconsistent (the body is never touched). It records where the skill came from under `metadata`, and a checksum list of the skill's other files inside the skill's folder, so `skill-sync` can check all of it for updates later. |
 | `remove-skill` | any | Deletes an installed skill from the running agent's own skills directory after showing you what the folder holds: the skill and its bundled files, fetched references, caches and temporary files, and the placement records. It removes the whole folder, confirms that nothing is left, and keeps `skill-sync.json` consistent. Skills that live in another agent's directory, a distribution cache or a plugin's managed area are left alone, with a pointer to the proper way to remove them. |
 | `competition` | any | Has several agents build the same thing independently from one start commit and one specification, then takes the best result. The specification and the evaluation criteria are fixed before anyone starts. Entries are checked and ranked from anonymized copies, and any entry that reveals which model, vendor or harness made it is disqualified. The participants then build combined entries from the best parts of the first round, and the best of those is merged into your working branch once you approve. |
@@ -73,10 +74,20 @@ subagent of that agent or an agent you start yourself in another harness, and th
 participants do not look at each other's work. An entry must not show which model,
 vendor or harness made it. An attribution line in a commit message (the line some
 harnesses add to name the agent that made the commit) is enough to disqualify an
-entry. The skill lists, for Claude Code, Codex and OpenCode, whether the harness
-adds such a line and how to keep it out. The agent that evaluates the
+entry. The skill lists, for Claude Code, Codex, OpenCode and Antigravity, whether
+the harness adds such a line and how to keep it out. The agent that evaluates the
 entries only counts such traces and does not display them, so it can keep evaluating
 without knowing who made what.
+
+You can prepare more slots than you have participants. The competition goes ahead
+with the slots that were taken, and an unused slot does not hold it up. Participants
+work in parallel, so heavy jobs such as benchmarks can disturb each other's
+measurements. For that case the skill includes a script that queues jobs and runs
+them one at a time. A participant hands over a job and can stop there: the queue
+keeps moving, and a job that exceeds its time limit is stopped. Using the script is
+optional. In the second round, starting from the top-ranked entry is the usual
+approach, but a participant can build on any other entry. The agent recommends a
+winner, and you decide which entry is merged.
 
 `council` is one of the three skills that name an agent. All three are for
 OpenCode, the other two being `plugin-update-check` and `plugin-update-apply`.
@@ -86,6 +97,21 @@ from different developers) to be worth running, and OpenCode is where you can po
 subagents at several providers. Skills like this declare their target in the
 `compatibility` field of their frontmatter and say so at the start of their
 `description`, so your agent can see what a skill is for before loading it.
+
+### One name, two versions
+
+`skill-sync` exists twice. `skills/skill-sync` is for Claude Code, Codex and OpenCode.
+`variants/antigravity/skill-sync` is for Antigravity. They do the same job, but
+Antigravity returns at most 46,080 bytes or 800 lines each time it reads a file, and
+the common version is longer than that. The Antigravity version has a shorter body
+that points to reference files, and it knows Antigravity's own skill directories and
+its terminal sandbox.
+
+A skill gets a second version only when one agent needs different content. That
+version goes in `variants/<agent>/<skill>/` under the same name, and each version
+names its agents in `compatibility`, so every agent matches exactly one of them. The
+folder is outside `skills/` because the Claude Code plugin loads everything in
+`skills/` and would pick up both.
 
 ## Installation
 
@@ -127,7 +153,8 @@ and place it in your user skills directory.
 ```
 
 If your agent doesn't know where its skills live, give it the path from the
-**Supported agents** table.
+**Supported agents** table. On Antigravity, ask for
+`variants/antigravity/skill-sync` first and use it to install the rest.
 
 ### Option B — Copy it yourself
 
@@ -143,7 +170,16 @@ cp -r skills/python-coding ~/.codex/skills/
 
 # OpenCode
 cp -r skills/python-coding ~/.config/opencode/skills/
+
+# Google Antigravity: install its skill-sync, then let it install the rest
+mkdir -p ~/.gemini/config/skills
+cp -r variants/antigravity/skill-sync ~/.gemini/config/skills/
 ```
+
+On Antigravity, run `/skills reload` or start a new conversation, and then run
+`/skill-sync`. It lists the skills in this repository and installs the ones you pick.
+If the terminal sandbox is on, Antigravity may ask for your approval, because the
+sandbox hides the skills directory and blocks the network.
 
 Copy the whole folder, not just `SKILL.md`: each skill ships a small
 `agents/openai.yaml` that gives Codex a display name and an example prompt.
@@ -231,6 +267,7 @@ instructions** removes the guesswork. Put it in the file your agent already read
 | Claude Code | `~/.claude/CLAUDE.md` |
 | OpenAI Codex | `~/.codex/AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` |
+| Google Antigravity | `~/.gemini/GEMINI.md` or `~/.gemini/AGENTS.md` |
 
 Something like this is enough:
 
@@ -282,7 +319,8 @@ everything.
 
 It also remembers, per agent, which skills you want and which you don't. The
 answers live in a small `skill-sync.json` directly under the config directory
-of the agent you ran it from (`~/.claude/`, `~/.codex/`, `~/.config/opencode/`),
+of the agent you ran it from (`~/.claude/`, `~/.codex/`, `~/.config/opencode/`;
+on Antigravity, inside its skills directory, `~/.gemini/config/skills/`),
 never inside the agent's own settings file. An unwanted skill is not offered
 for installation again; a wanted skill that is missing is offered explicitly;
 one that is installed but marked unwanted is listed, left in place, and not
@@ -372,14 +410,15 @@ and in the release tags. That is the number the Claude Code plugin reports.
 it follows the largest change in the release: a skill's major bump makes it a
 major release, a minor a minor, patches a patch. Plugin users only see an update
 when this number moves, so it moves whenever a skill does.
-CI enforces this: a change under `skills/` with no matching version bump
-fails the build.
+CI enforces this: a change under `skills/` or `variants/` with no matching version
+bump fails the build.
 
 ## Changelog
 
 | Version | What changed |
 |---|---|
-| **3.3.0** | Updates `english-writing` and `japanese-writing` for new versions of the references they read: humanizer 5.0.2 (was 4.0.0) and yomiyasu 3.6.0 (was 3.1.0). No skill is added, and the other thirteen are unchanged. Version 5 of humanizer changed its layout, so `english-writing` 1.2.0 names the parts of 5.0.2 that it reads to polish a draft. After you update `english-writing`, update its humanizer reference too, because 1.2.0 cannot find those parts in humanizer 4.0.0. `skill-sync` lists reference updates in a section of their own, and takes `english-writing/humanizer` as an argument to update that reference alone. Version 1.2.0 also settles more cases where its two references disagree. During the polish it adds a calculation or an example only when the sources support it, and it keeps the grammatical person a technical document already uses. It returns the final text, and it explains its changes only when you ask. When you ask for a review only, it points to the passages worth changing and leaves the file untouched. `japanese-writing` 1.1.2 records yomiyasu 3.6.0 as the version it was checked against. Its procedure is unchanged and works with yomiyasu 3.1.0 or 3.6.0, so updating yomiyasu is optional. Both skills now say that a reference older than the checked version might not match their instructions until `skill-sync` updates it. |
+| **4.0.0** | Adds support for Google Antigravity. Every skill except the three for OpenCode can be used there. `skill-sync` 2.3.0 now comes in two versions with the same name. The one in `variants/antigravity/` is for Antigravity: its body fits in a single file read, and it handles Antigravity's skill directories, the order in which they take precedence, and the terminal sandbox. The one in `skills/` is for Claude Code, Codex and OpenCode, and only its version and its list of supported agents have changed. If you copied that one into Antigravity by hand, replace it with the Antigravity version. `competition` 1.1.0 can prepare more slots than there are participants and goes ahead with the ones that were taken. It includes an optional script that runs heavy jobs one at a time, so that parallel participants do not disturb each other's measurements. The script supports macOS, Linux and Windows. On Windows, automated tests cover the script itself, but nobody has yet run it there from an agent. Participants in the second round can build on any entry, not only the top-ranked one, and you make the final choice. `register-external-skill` and `remove-skill` 1.4.0 know Antigravity's directories, and `project-start` 1.3.0 knows its instruction files. |
+| 3.3.0 | Updates `english-writing` and `japanese-writing` for new versions of the references they read: humanizer 5.0.2 (was 4.0.0) and yomiyasu 3.6.0 (was 3.1.0). No skill is added, and the other thirteen are unchanged. Version 5 of humanizer changed its layout, so `english-writing` 1.2.0 names the parts of 5.0.2 that it reads to polish a draft. After you update `english-writing`, update its humanizer reference too, because 1.2.0 cannot find those parts in humanizer 4.0.0. `skill-sync` lists reference updates in a section of their own, and takes `english-writing/humanizer` as an argument to update that reference alone. Version 1.2.0 also settles more cases where its two references disagree. During the polish it adds a calculation or an example only when the sources support it, and it keeps the grammatical person a technical document already uses. It returns the final text, and it explains its changes only when you ask. When you ask for a review only, it points to the passages worth changing and leaves the file untouched. `japanese-writing` 1.1.2 records yomiyasu 3.6.0 as the version it was checked against. Its procedure is unchanged and works with yomiyasu 3.1.0 or 3.6.0, so updating yomiyasu is optional. Both skills now say that a reference older than the checked version might not match their instructions until `skill-sync` updates it. |
 | 3.2.0 | Adds `competition` and brings `council` and both `plugin-update` skills to OpenCode 2.x. `competition` 1.0.0 has several agents build the same thing independently from one start commit and one specification, ranks the entries from anonymized copies, and merges the best combined entry into your working branch once you approve. Participants can run in other harnesses, and an entry that shows who made it, through an attribution line for example, is disqualified. `plugin-update-check` and `plugin-update-apply` 1.2.0 tell OpenCode 1.x and 2.x apart: on 2.x they use `opencode plugin check` and `opencode plugin update`, and on 1.x they keep the registry lookup and the cache removal. `council` 1.5.0 works on 2.x, where participants run in parallel and can be started with a model named at launch. `skill-sync` 2.2.0 lists reference updates in a section of their own and can update one reference alone as `<skill>/<reference>`. It also compares your files with the SHA-256 digests that `skills/index.json` now records for every file, fetches only the files that differ, and reads both layouts of OpenCode's skill cache. `register-external-skill` and `remove-skill` 1.3.0 carry the same corrected OpenCode and Codex facts. `japanese-writing` and `english-writing` 1.1.1 say what to do when `skill-sync` reports the references as current but their layout still does not match. The three version-management skills, `project-start` and `test-driven-development` close gaps, mostly in resuming after an interruption, recording which account to use, and what to do after a merge. Fifteen skills in all. |
 | 3.1.0 | All fourteen skills are revised, and none is added. `skill-sync` 2.1.0 also scans `~/.agents/skills/`, which the current Codex documentation names as the user skills directory and which OpenCode reads too; it keeps writing to `~/.codex/skills/`, which Codex still reads. It reads OpenCode's `skills` array as well as the older `skills.urls` object, takes the distribution source from a `"source"` entry in `skill-sync.json` when you install from a fork, and holds back a reference whose upstream changed shape and tells you why. `japanese-writing` and `english-writing` 1.1.0 stop and ask when a reference no longer matches what they expect. `python-coding` 1.2.0 puts its safety rules above project conventions and adds a docstring style section (Google style unless the project says otherwise). `test-driven-development` 1.1.0 changes a test only when two independent judges both find the test at fault, and requires a test added after the implementation to fail against a deliberately broken implementation first. The three version-management skills, `council`, `project-start` and both `plugin-update` skills close gaps found when their text was revised for 3.0.0, mostly in resuming after an interruption, switching accounts, and what to report. |
 | 3.0.0 | Two new skills for writing documents, and a `skill-sync` that fetches what they need. `japanese-writing` and `english-writing` write and revise documents in stages, reading skills published by other authors as reference material: natural-japanese and yomiyasu for Japanese, technical-documentation and humanizer for English. That material is not shipped here. A skill declares it in `external.json`, and `skill-sync` 2.0.0 fetches the declared files from the authors' repositories at install time, keeps them in `external/` inside the skill's folder, and tracks them for updates. `skill-sync` 2.0.0 also compares every file of a skill registered from another repository, where it used to compare only the `SKILL.md` body, and it audits new and changed files before placing them: it reads without running anything, sorts its findings into suspected harm, unlikely to work here, and worth knowing, and skips a target with a suspected-harm finding unless you name it. `register-external-skill` 1.1.0 runs the same audit and records a checksum list of the skill's files. `remove-skill` 1.1.0 shows what a skill's folder holds and deletes all of it, fetched references included. The text of every skill was revised with `japanese-writing` to read more plainly, without changing what any rule means; nine skills get a patch version for it. If you are upgrading, update `skill-sync` first, restart your agent, and run it again so that the references are fetched. Fourteen skills in all. |
