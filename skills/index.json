@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "competition",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
@@ -13,12 +13,12 @@
         "scripts/exclusive.py"
       ],
       "sha256": {
-        "SKILL.md": "3305498cebeff2acda484edf1b67ab82d642adde48b66599698f9221b6588cba",
+        "SKILL.md": "730bfd7e82508e04dbd52bab5c43d0b797a0ee8a05a2260c08f2b17d4bc480be",
         "agents/openai.yaml": "46b6cc221f7de894bd46a4d9c003329d0c39ee2db9069860ac2d5071718eccb4",
-        "references/brief.md": "5d765bdca361c5353b8f0c06faeb2c43f3783366afc2ce6b6d73c63d0a52af29",
+        "references/brief.md": "409c2f34d5af3b950b88626af14304f3c1d94602edbe7c12126ae4a669f68d45",
         "references/criteria.md": "50bc1ad216d399710156c625027951b85704e0261da7e29354fcc465ab1ca707",
         "references/exclusive.md": "1433166142112f98333cb666c2314b31c1dd4667978de5b16d47610a09c48034",
-        "references/git.md": "89f45553c40ede9c7bbb150fcf6615b063d932d5c2dfbeb56ac5eade0792ac5d",
+        "references/git.md": "ccb6419ff6b4e688954f1301bd248497df612d19603028e2663573b0b1644399",
         "scripts/exclusive.py": "4aa8a719d5fd64c8830bc06e6d9c0a51dc2ed55bb98c834c21dd53ad1bce218e"
       }
     },
