@@ -13,15 +13,18 @@ cleaning up never has to look for processes to kill.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -788,3 +791,88 @@ def test_help_lists_the_exit_codes(bare: Arena) -> None:
     assert done.returncode == 0
     for code in ("0", "1", "2", "3", "4", "75", "124"):
         assert any(line.split()[:1] == [code] for line in done.stdout.splitlines()), code
+
+
+# --------------------------------------------------------------------------- #
+# Files that Windows refuses to open for a moment
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def module() -> ModuleType:
+    """The script as a module. These tests need a moment that no process can time."""
+    spec = importlib.util.spec_from_file_location("exclusive_under_test", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    loaded = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = loaded  # Dataclasses look their module up by name.
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+@pytest.mark.parametrize("reader", ["is_locked", "try_acquire", "read_json"])
+def test_file_refused_for_a_moment_is_read_again(
+    module: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str
+) -> None:
+    path = tmp_path / "file"
+    path.write_text('{"a": 1}', encoding="ascii")
+    refusals = [PermissionError(13, "Permission denied")] * 3
+    real_open, real_read = os.open, Path.read_bytes
+
+    def refuse_first(real: Callable[..., object]) -> Callable[..., object]:
+        def call(*args: object, **options: object) -> object:
+            if refusals:
+                raise refusals.pop()
+            return real(*args, **options)
+
+        return call
+
+    monkeypatch.setattr(module, "IS_WINDOWS", True)
+    if reader == "read_json":
+        monkeypatch.setattr(Path, "read_bytes", refuse_first(real_read))
+        assert module.read_json(path) == {"a": 1}
+    else:
+        monkeypatch.setattr(module.os, "open", refuse_first(real_open))
+        if reader == "is_locked":
+            assert module.is_locked(path) is False
+        else:
+            lock = module.FileLock.try_acquire(path)
+            assert lock is not None
+            lock.release()
+    assert refusals == []
+
+
+@pytest.mark.skipif(not IS_WINDOWS, reason="only Windows refuses a file that is being deleted")
+def test_lock_can_be_probed_while_its_file_is_being_deleted(
+    module: ModuleType, tmp_path: Path
+) -> None:
+    path = tmp_path / "alive"
+    done = threading.Event()
+
+    def come_and_go() -> None:
+        while not done.is_set():
+            with contextlib.suppress(PermissionError):
+                path.touch()
+                path.unlink()
+
+    def is_refused() -> bool:
+        try:
+            os.close(os.open(path, os.O_RDONLY))
+        except FileNotFoundError:
+            return False
+        except PermissionError:
+            return True
+        return False
+
+    thread = threading.Thread(target=come_and_go)
+    thread.start()
+    try:
+        limit = time.monotonic() + 5
+        while not is_refused():
+            if time.monotonic() > limit:
+                pytest.skip("Windows refused nothing here, so there is nothing to test")
+        for _ in range(200):
+            assert module.is_locked(path) is False
+    finally:
+        done.set()
+        thread.join()

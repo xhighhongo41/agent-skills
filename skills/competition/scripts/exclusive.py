@@ -51,9 +51,11 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, TypeVar
 
 IS_WINDOWS = os.name == "nt"
+
+_T = TypeVar("_T")
 
 if IS_WINDOWS:
     import ctypes
@@ -180,6 +182,23 @@ else:
 _HELD_ERRNOS = frozenset({errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK})
 
 
+def settled(action: Callable[[], _T]) -> _T:  # noqa: UP047 - Python 3.9 has no such syntax.
+    """Do something to a file, trying again while Windows refuses it for a moment.
+
+    Windows refuses to open a file that another process is just deleting or renaming,
+    and to replace one that is being read. Without the retries, a runner that looked at
+    the queue at the moment another one left it would die and lose its reservation.
+    """
+    for _ in range(50):
+        try:
+            return action()
+        except PermissionError:
+            if not IS_WINDOWS:
+                raise
+            time.sleep(BRISK_POLL_SECONDS)
+    return action()
+
+
 class FileLock:
     """An exclusive OS lock on a file; the OS drops it when its last holder dies.
 
@@ -198,7 +217,7 @@ class FileLock:
         Raises:
             OSError: The file cannot be opened, or the file system has no locks.
         """
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        fd = settled(lambda: os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
         try:
             _lock_fd(fd)
         except OSError as error:
@@ -219,7 +238,7 @@ class FileLock:
 def is_locked(path: Path) -> bool:
     """Tell whether a live process holds the lock, without disturbing other observers."""
     try:
-        fd = os.open(path, os.O_RDONLY)
+        fd = settled(lambda: os.open(path, os.O_RDONLY))
     except FileNotFoundError:
         return False
     try:
@@ -755,26 +774,12 @@ class Place:
         return self.results(number) / OUTPUT_NAME
 
 
-def _replace(source: Path, target: Path) -> None:
-    """Rename over ``target``, retrying while a reader on Windows keeps it open."""
-    for _ in range(50):
-        try:
-            os.replace(source, target)
-        except PermissionError:
-            if not IS_WINDOWS:
-                raise
-            time.sleep(BRISK_POLL_SECONDS)
-        else:
-            return
-    os.replace(source, target)
-
-
 def write_whole(path: Path, content: bytes) -> None:
     """Write a file so that readers see the old content or all of the new one."""
     temporary = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     try:
         temporary.write_bytes(content)
-        _replace(temporary, path)
+        settled(lambda: os.replace(temporary, path))
     except OSError:
         remove(temporary)
         raise
@@ -791,7 +796,7 @@ def read_json(path: Path) -> dict[str, Any] | None:
     The values are ``Any`` because only the caller knows which file it asked for.
     """
     try:
-        value = json.loads(path.read_bytes())
+        value = json.loads(settled(path.read_bytes))
     except FileNotFoundError:
         return None
     return value if isinstance(value, dict) else None
