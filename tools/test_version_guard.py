@@ -91,9 +91,11 @@ def _skill_text(name: str, version: str, body: str = "") -> str:
     )
 
 
-def _write_skill(repo: Path, name: str, version: str, body: str = "") -> None:
+def _write_skill(
+    repo: Path, name: str, version: str, body: str = "", *, parent: str = "skills"
+) -> None:
     """Write (or overwrite) one skill folder in the working tree."""
-    skill_dir = repo / "skills" / name
+    skill_dir = repo / parent / name
     skill_dir.mkdir(parents=True, exist_ok=True)
     (skill_dir / "SKILL.md").write_text(_skill_text(name, version, body), encoding="utf-8")
 
@@ -413,6 +415,147 @@ def test_broken_frontmatter_is_reported_as_a_warning(tmp_path: Path, capsys) -> 
     assert findings[0].is_warning is True
     assert exit_code == 0
     assert f"skills/{SKILL_NAME}" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
+# Case 11: variants follow the same rules as skills
+# --------------------------------------------------------------------------- #
+
+VARIANT_PARENT = "variants/antigravity"
+VARIANT_SUBJECT = f"{VARIANT_PARENT}/{SKILL_NAME}"
+
+
+def _init_variant_repo(tmp_path: Path) -> Path:
+    """Create a tagged checkout holding one skill and its variant."""
+    repo = _init_repo(tmp_path, tag=None)
+    _write_skill(repo, SKILL_NAME, BASE_VERSION, parent=VARIANT_PARENT)
+    _commit(repo, "add the variant")
+    _git(repo, "tag", BASE_TAG)
+    return repo
+
+
+@requires_git
+def test_changed_variant_without_version_bump_is_a_violation(tmp_path: Path) -> None:
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, BASE_VERSION, body="\n追記。\n", parent=VARIANT_PARENT)
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "edit the variant without bumping its version")
+
+    (finding,) = check_version_bumps(repo, BASE_TAG)
+
+    assert (finding.subject, finding.is_warning) == (VARIANT_SUBJECT, False)
+    assert f"{VARIANT_SUBJECT}/SKILL.md" in finding.message
+
+
+@requires_git
+def test_changed_variant_requires_a_project_bump(tmp_path: Path) -> None:
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, parent=VARIANT_PARENT)
+    _commit(repo, "bump the variant but not the project")
+
+    (finding,) = check_version_bumps(repo, BASE_TAG)
+
+    assert finding.subject == "VERSION"
+    assert "under variants/ changed" in finding.message
+
+
+@requires_git
+def test_loose_file_under_variants_requires_only_a_project_bump(tmp_path: Path) -> None:
+    """A generated ``variants/<harness>/index.json`` belongs to no variant."""
+    repo = _init_variant_repo(tmp_path)
+    (repo / VARIANT_PARENT / "index.json").write_text("{}\n", encoding="utf-8")
+    _commit(repo, "regenerate the variant index")
+
+    assert [finding.subject for finding in check_version_bumps(repo, BASE_TAG)] == ["VERSION"]
+
+
+@requires_git
+def test_file_moved_between_the_trees_counts_as_a_change_on_both_sides(tmp_path: Path) -> None:
+    """Rename detection must not hide the side the file was taken from."""
+    repo = _init_variant_repo(tmp_path)
+    note = repo / VARIANT_SUBJECT / "note.md"
+    note.write_text("移動しても内容は変わらないファイル。\n", encoding="utf-8")
+    _commit(repo, "add a note to the variant")
+    _git(repo, "tag", "v1.0.1")
+    note.rename(repo / "skills" / SKILL_NAME / "note.md")
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "move the note to the common skill")
+
+    assert _subjects(check_version_bumps(repo, "v1.0.1")) == {
+        f"skills/{SKILL_NAME}",
+        VARIANT_SUBJECT,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Case 12: a common skill that moved on without its variant is a warning
+# --------------------------------------------------------------------------- #
+
+
+@requires_git
+def test_common_skill_changed_without_its_variant_is_a_warning(tmp_path: Path, capsys) -> None:
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, body="\n追記。\n")
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "edit the common skill only")
+
+    (finding,) = check_version_bumps(repo, BASE_TAG)
+
+    assert (finding.subject, finding.is_warning) == (VARIANT_SUBJECT, True)
+    assert f"skills/{SKILL_NAME}" in finding.message
+    assert main(["--repo-root", str(repo), "--ref", BASE_TAG]) == 0
+    assert f"{VARIANT_SUBJECT}: warning: " in capsys.readouterr().err
+
+
+@requires_git
+def test_common_skill_changed_together_with_its_variant_has_no_finding(tmp_path: Path) -> None:
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, body="\n追記。\n")
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, body="\n追記。\n", parent=VARIANT_PARENT)
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "edit both sides")
+
+    assert check_version_bumps(repo, BASE_TAG) == []
+
+
+@requires_git
+def test_each_unchanged_variant_is_warned_about(tmp_path: Path) -> None:
+    """Of two variants, only the one left behind is named."""
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, BASE_VERSION, parent="variants/codex")
+    _commit(repo, "add a second variant")
+    _git(repo, "tag", "v1.0.1")
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, parent=VARIANT_PARENT)
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "leave the codex variant behind")
+
+    findings = check_version_bumps(repo, "v1.0.1")
+
+    assert [(finding.subject, finding.is_warning) for finding in findings] == [
+        (f"variants/codex/{SKILL_NAME}", True)
+    ]
+
+
+@requires_git
+def test_variant_added_since_the_tag_is_not_warned_about(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, body="\n追記。\n")
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, parent=VARIANT_PARENT)
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "edit the skill and add a variant")
+
+    assert check_version_bumps(repo, BASE_TAG) == []
+
+
+@requires_git
+def test_variant_changed_alone_is_not_warned_about(tmp_path: Path) -> None:
+    repo = _init_variant_repo(tmp_path)
+    _write_skill(repo, SKILL_NAME, NEXT_VERSION, body="\n追記。\n", parent=VARIANT_PARENT)
+    _write_project_version(repo, NEXT_VERSION)
+    _commit(repo, "edit the variant only")
+
+    assert check_version_bumps(repo, BASE_TAG) == []
 
 
 # --------------------------------------------------------------------------- #

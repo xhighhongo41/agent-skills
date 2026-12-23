@@ -4,15 +4,20 @@
 Run from the repository root::
 
     python tools/validate.py
-    python tools/validate.py --min-skills 4
+    python tools/validate.py --min-skills 4 --min-variants 1
 
 The exit code is 0 when every check passes and 1 when at least one violation is
 found.  Every violation is reported before exiting so that a whole batch can be
 fixed in a single pass instead of one error per run.
 
 The conventions enforced here come from ``開発資料/v0.1実装計画.md`` section 4-5.
-Each check has a stable identifier (``V00``..``V19``) so that a report line can be
-traced back to the requirement it protects.
+Each check has a stable identifier (``V00``..``V19`` and ``V21``) so that a report
+line can be traced back to the requirement it protects.
+
+A skill that needs different content for one harness has a *variant*: a folder
+``variants/<harness>/<name>/`` that replaces ``skills/<name>/`` there.  Variants
+get the same per-skill checks as the skills, and ``V21`` makes sure that the
+skills of one name leave no harness without a skill and none with two.
 
 ``V17`` guards the ``external.json`` declaration a skill may ship: the repository
 holds only the declaration, never the fetched ``external/`` content.
@@ -52,11 +57,22 @@ import yaml
 #: Directory (relative to the repository root) that holds the skill folders.
 SKILLS_DIRNAME = "skills"
 
+#: Directory (relative to the repository root) that holds the variants: skills
+#: that replace the skill of the same name in ``skills/`` for one harness.  They
+#: are laid out as ``variants/<harness>/<name>/``, with a key of
+#: :data:`KNOWN_HARNESSES` as the middle part.
+VARIANTS_DIRNAME = "variants"
+
 #: Entry point file that every skill folder must provide.
 SKILL_FILENAME = "SKILL.md"
 
 #: Codex-specific UI metadata bundled with every skill.
 OPENAI_YAML_RELPATH = Path("agents") / "openai.yaml"
+
+#: Harness that reads :data:`OPENAI_YAML_RELPATH`, as a key of
+#: :data:`KNOWN_HARNESSES`.  A variant written for another harness never reaches
+#: it, so V12 does not ask such a variant for the file.
+OPENAI_YAML_HARNESS = "codex"
 
 #: The complete set of frontmatter keys allowed by the Agent Skills standard.
 #: Writing any other key breaks portability, so anything outside this set is an
@@ -115,6 +131,7 @@ DENYLIST: tuple[str, ...] = (
     "OpenCode用",
     "Claude用",
     "Codex用",
+    "Antigravity用",
 )
 
 #: Harness keys accepted in the ``compatibility`` frontmatter value, mapped to
@@ -125,6 +142,7 @@ KNOWN_HARNESSES: dict[str, str] = {
     "claude-code": "Claude Code",
     "codex": "Codex",
     "opencode": "OpenCode",
+    "antigravity": "Antigravity",
 }
 
 #: The denylisted phrase each harness owns.  Naming a harness the skill does not
@@ -137,6 +155,7 @@ HARNESS_DENYLIST_TERMS: dict[str, str] = {
     "claude-code": "Claude用",
     "codex": "Codex用",
     "opencode": "OpenCode用",
+    "antigravity": "Antigravity用",
 }
 
 #: Separator between display names in the description preamble V16 requires.
@@ -259,7 +278,11 @@ class SharedTextTarget:
     """One copy of a passage that V18 compares with the other copies.
 
     Attributes:
-        path: Path of the file, relative to ``skills/`` and written with ``/``.
+        path: Path of the file, written with ``/`` and relative to ``skills/``,
+            or to the repository root when it starts with ``variants/``.  A
+            skill named ``variants`` could therefore not be a target; its path
+            would be looked up at the root and reported as missing, so the
+            clash cannot go unnoticed.
         heading: The full heading line (``"## ..."``) that opens the section, or
             ``None`` to compare the whole file.
 
@@ -285,6 +308,8 @@ class SharedTextTarget:
     @property
     def label(self) -> str:
         """Return the repository-relative path of the file, as used in reports."""
+        if self.path.startswith(f"{VARIANTS_DIRNAME}/"):
+            return self.path
         return f"{SKILLS_DIRNAME}/{self.path}"
 
 
@@ -318,7 +343,7 @@ class SharedTextGroup:
 
         Args:
             name: Identifier quoted in reports.
-            *paths: The files, relative to ``skills/``.
+            *paths: The files, as in :attr:`SharedTextTarget.path`.
 
         Returns:
             The group.
@@ -332,7 +357,7 @@ class SharedTextGroup:
         Args:
             name: Identifier quoted in reports.
             heading: The full heading line, for example ``"## Title"``.
-            *paths: The files, relative to ``skills/``.
+            *paths: The files, as in :attr:`SharedTextTarget.path`.
 
         Returns:
             The group.
@@ -363,6 +388,44 @@ def discover_skill_dirs(skills_root: Path) -> list[Path]:
         (entry for entry in skills_root.iterdir() if entry.is_dir()),
         key=lambda entry: entry.name,
     )
+
+
+def discover_variant_dirs(repo_root: Path) -> list[Path]:
+    """Return the variant folders (``variants/<harness>/<name>``) of the repository.
+
+    Both levels follow :func:`discover_skill_dirs`: loose files are ignored and
+    every folder counts, hidden ones included.  Whether the harness part is a
+    known key is not judged here; ``V21`` reports a folder that is not.
+
+    Args:
+        repo_root: Repository root (the directory containing ``variants/``).
+
+    Returns:
+        The folders, sorted by harness and then by name. Empty when
+        ``variants/`` is missing.
+    """
+    return [
+        variant_dir
+        for harness_dir in discover_skill_dirs(repo_root / VARIANTS_DIRNAME)
+        for variant_dir in discover_skill_dirs(harness_dir)
+    ]
+
+
+def variant_harnesses(repo_root: Path) -> dict[str, list[str]]:
+    """Return, for every skill name that has variants, the harnesses they sit under.
+
+    Args:
+        repo_root: Repository root (the directory containing ``variants/``).
+
+    Returns:
+        A mapping in name order from the variant's folder name to the names of
+        the harness folders holding it, sorted.  The harness names are returned
+        as found, so one that is not a known key is included.
+    """
+    found: dict[str, list[str]] = {}
+    for variant_dir in discover_variant_dirs(repo_root):
+        found.setdefault(variant_dir.name, []).append(variant_dir.parent.name)
+    return dict(sorted(found.items()))
 
 
 def split_frontmatter(text: str) -> tuple[list[str], list[str], int] | None:
@@ -868,12 +931,18 @@ def check_auxiliary_denylist(doc: SkillDoc, repo_root: Path) -> list[Violation]:
     return violations
 
 
-def check_openai_yaml(doc: SkillDoc, repo_root: Path) -> list[Violation]:
-    """V12: the Codex UI metadata file exists and carries usable interface fields."""
+def check_openai_yaml(doc: SkillDoc, repo_root: Path, *, required: bool = True) -> list[Violation]:
+    """V12: the Codex UI metadata file exists and carries usable interface fields.
+
+    With ``required`` set to ``False`` a missing file is accepted; one that is
+    there is inspected all the same.
+    """
     yaml_path = doc.directory / OPENAI_YAML_RELPATH
     rel_path = str(yaml_path.relative_to(repo_root))
 
     if not yaml_path.is_file():
+        if not required:
+            return []
         return [Violation(rel_path, None, "V12", f"{OPENAI_YAML_RELPATH} is missing.")]
 
     try:
@@ -1003,6 +1072,9 @@ def check_compatibility_preamble(doc: SkillDoc) -> list[Violation]:
     Nothing is reported when the declaration is missing or already rejected by
     V15: without a usable list there is no preamble to expect, and repeating the
     same defect under a second identifier would only hide the real cause.
+
+    :func:`validate_skill` does not run this check on a skill in ``skills/``
+    that has a variant.
     """
     harnesses = _declared_harnesses(doc)
     if harnesses is None:
@@ -1022,6 +1094,152 @@ def check_compatibility_preamble(doc: SkillDoc) -> list[Violation]:
             f"declares {harnesses}.",
         )
     ]
+
+
+def _check_variants_named(repo_root: Path, name: str, harnesses: Sequence[str]) -> list[Violation]:
+    """Compare the variants called ``name`` with each other and the common skill (V21).
+
+    Args:
+        repo_root: Repository root.
+        name: Folder name shared by the variants.
+        harnesses: The harness folders holding a variant of that name, known
+            keys or not.
+
+    Returns:
+        The violations found, those of the variants first.
+    """
+    known = [harness for harness in harnesses if harness in KNOWN_HARNESSES]
+    if not known:
+        return []
+
+    violations: list[Violation] = []
+    # The harnesses that certainly have a variant.  A variant in a misspelt
+    # folder, or one declaring something else than its folder, leaves open which
+    # harness it is meant for.  It is left out here, and the search for harnesses
+    # nobody serves waits until it is fixed: the gap would be the same fault again.
+    served: list[str] = []
+    settled = len(known) == len(harnesses)
+    # Path of the first variant certain to be called ``name``.  V01, V02 or V04
+    # already reports a folder without a usable, matching name.
+    named_path: str | None = None
+    for harness in known:
+        doc, _ = load_skill(repo_root / VARIANTS_DIRNAME / harness / name, repo_root)
+        if doc is None:
+            served.append(harness)
+            continue
+        if named_path is None and doc.declared_name == name:
+            named_path = doc.rel_path
+        declared = _declared_harnesses(doc)
+        undeclared = "compatibility" not in doc.frontmatter
+        if undeclared or declared not in (None, [harness]):
+            found = "is missing" if undeclared else f"names {declared}"
+            violations.append(
+                Violation(
+                    doc.rel_path,
+                    _find_frontmatter_line(doc, "compatibility:"),
+                    "V21",
+                    f"'compatibility' {found}, but a variant under "
+                    f"'{VARIANTS_DIRNAME}/{harness}' must declare exactly {harness!r}.",
+                )
+            )
+        if declared not in (None, [harness]):
+            settled = False
+        else:
+            served.append(harness)
+
+    common_dir = repo_root / SKILLS_DIRNAME / name
+    if not common_dir.is_dir():
+        if named_path is not None:
+            violations.append(
+                Violation(
+                    named_path,
+                    None,
+                    "V21",
+                    f"A variant needs the skill it replaces, but "
+                    f"'{SKILLS_DIRNAME}/{name}' does not exist.",
+                )
+            )
+        return violations
+
+    common, _ = load_skill(common_dir, repo_root)
+    if common is None:
+        return violations
+    if "compatibility" not in common.frontmatter:
+        violations.append(
+            Violation(
+                common.rel_path,
+                None,
+                "V21",
+                f"The skill has variants for {known} but declares no 'compatibility', which "
+                "claims every harness; name the ones it still serves.",
+            )
+        )
+        return violations
+    declared = _declared_harnesses(common)
+    if declared is None:
+        return violations
+
+    line = _find_frontmatter_line(common, "compatibility:")
+    overlap = [harness for harness in served if harness in declared]
+    if overlap:
+        violations.append(
+            Violation(
+                common.rel_path,
+                line,
+                "V21",
+                f"'compatibility' names {overlap}, which a variant of this skill already serves.",
+            )
+        )
+    unserved = sorted(set(KNOWN_HARNESSES) - set(declared) - set(served))
+    if settled and unserved:
+        violations.append(
+            Violation(
+                common.rel_path,
+                line,
+                "V21",
+                f"Neither 'compatibility' nor a variant of this skill covers {unserved}.",
+            )
+        )
+    return violations
+
+
+def check_variants(repo_root: Path) -> list[Violation]:
+    """V21: exactly one skill of a given name serves each harness.
+
+    Reported are a folder directly under ``variants/`` that is not a key of
+    :data:`KNOWN_HARNESSES`, a variant whose ``compatibility`` is not exactly
+    the harness of its folder, a variant without a skill of the same name in
+    ``skills/``, and a skill in ``skills/`` that has variants but declares no
+    ``compatibility``, names a harness a variant serves, or leaves a harness
+    that no variant serves either.  A restricted skill without variants is not
+    affected: serving few harnesses is what it declares.
+
+    One fault gives one violation.  A declaration V15 rejects and a ``SKILL.md``
+    that cannot be parsed are not reported again, and what follows from a
+    misplaced variant is not judged until the variant itself is fixed.
+
+    Args:
+        repo_root: Repository root (the directory containing ``skills/`` and
+            ``variants/``).
+
+    Returns:
+        The violations found: the folders under ``variants/`` first, then the
+        skills in name order. Empty when there is no ``variants/``.
+    """
+    violations = [
+        Violation(
+            str(harness_dir.relative_to(repo_root)),
+            None,
+            "V21",
+            f"Folder name {harness_dir.name!r} is not a harness key; the accepted keys "
+            f"are {sorted(KNOWN_HARNESSES)}.",
+        )
+        for harness_dir in discover_skill_dirs(repo_root / VARIANTS_DIRNAME)
+        if harness_dir.name not in KNOWN_HARNESSES
+    ]
+    for name, harnesses in variant_harnesses(repo_root).items():
+        violations.extend(_check_variants_named(repo_root, name, harnesses))
+    return violations
 
 
 def _reject_json_constant(constant: str) -> Any:
@@ -1345,7 +1563,7 @@ def _extract_shared_text(
     def problem(message: str) -> tuple[None, Violation]:
         return None, Violation(target.label, None, "V18", f"Group {group.name!r}: {message}")
 
-    path = repo_root / SKILLS_DIRNAME / target.path
+    path = repo_root / target.label
     if not path.is_file():
         return problem("the file is missing.")
     try:
@@ -1457,6 +1675,7 @@ def check_manifest_drift(repo_root: Path) -> list[Violation]:
     import manifests
 
     index_rel_path = str(manifests.INDEX_RELPATH)
+    claude_code_paths = {str(manifests.MARKETPLACE_RELPATH), str(manifests.PLUGIN_JSON_RELPATH)}
 
     try:
         mismatches = manifests.check_manifests(repo_root)
@@ -1476,10 +1695,11 @@ def check_manifest_drift(repo_root: Path) -> list[Violation]:
 
     violations: list[Violation] = []
     for mismatch in mismatches:
-        # The manifest path decides the check identifier: the OpenCode index is
-        # V13, everything else (the marketplace manifest and a plugin.json that
-        # must not exist) belongs to the Claude Code manifest check, V14.
-        check = "V13" if mismatch.rel_path == index_rel_path else "V14"
+        # The manifest path decides the check identifier: the marketplace
+        # manifest and a plugin.json that must not exist belong to the Claude
+        # Code manifest check, V14; the skill index and the variant indexes are
+        # V13.
+        check = "V14" if mismatch.rel_path in claude_code_paths else "V13"
         violations.append(Violation(mismatch.rel_path, None, check, mismatch.message))
     return violations
 
@@ -1632,11 +1852,23 @@ def check_marketplace_shape(repo_root: Path) -> list[Violation]:
 # --------------------------------------------------------------------------- #
 
 
+def _variant_harness(skill_dir: Path, repo_root: Path) -> str | None:
+    """Return the harness folder ``skill_dir`` sits in, or ``None`` for a common skill."""
+    parts = skill_dir.relative_to(repo_root).parts
+    if len(parts) == 3 and parts[0] == VARIANTS_DIRNAME:
+        return parts[1]
+    return None
+
+
 def validate_skill(skill_dir: Path, repo_root: Path) -> list[Violation]:
-    """Run every check against one skill folder.
+    """Run every per-skill check against one skill folder.
+
+    A variant gets the same checks as a skill in ``skills/``, except that V12
+    requires ``agents/openai.yaml`` of a Codex variant only.  V16 is skipped for
+    a skill in ``skills/`` that has a variant of the same name.
 
     Args:
-        skill_dir: The skill folder.
+        skill_dir: The skill folder, in ``skills/`` or in ``variants/<harness>/``.
         repo_root: Repository root, used to build relative paths for reports.
 
     Returns:
@@ -1661,9 +1893,16 @@ def validate_skill(skill_dir: Path, repo_root: Path) -> list[Violation]:
     violations.extend(check_usage_declaration(doc))
     violations.extend(check_denylist(doc))
     violations.extend(check_auxiliary_denylist(doc, repo_root))
-    violations.extend(check_openai_yaml(doc, repo_root))
+    harness = _variant_harness(skill_dir, repo_root)
+    violations.extend(
+        check_openai_yaml(doc, repo_root, required=harness in (None, OPENAI_YAML_HARNESS))
+    )
     violations.extend(check_compatibility(doc))
-    violations.extend(check_compatibility_preamble(doc))
+    # A skill with a variant declares ``compatibility`` only to leave that
+    # harness to the variant.  It still serves several, and opening its
+    # description with "for ... only" would tell readers otherwise.
+    if harness is not None or skill_dir.name not in variant_harnesses(repo_root):
+        violations.extend(check_compatibility_preamble(doc))
     violations.extend(check_external_declaration(skill_dir, repo_root))
     return violations
 
@@ -1673,11 +1912,13 @@ def validate_repository(
     min_skills: int = 1,
     verify_manifests: bool = False,
     verify_shared_text: bool = False,
+    min_variants: int = 0,
 ) -> list[Violation]:
-    """Validate every skill in the repository.
+    """Validate every skill and variant in the repository.
 
     Implements check ``V00``: ``skills/`` exists and holds at least ``min_skills``
-    skill folders. The release gate raises ``min_skills`` to the number of skills
+    skill folders, and ``variants/`` holds at least ``min_variants`` variants.
+    The release gate raises ``min_skills`` to the number of skills
     the version ships, which turns "all expected skills are present" into a
     machine-checked requirement rather than a manual count.
 
@@ -1694,14 +1935,18 @@ def validate_repository(
             :data:`SHARED_TEXT_GROUPS`.  Defaults to ``False`` for the same
             reason: the groups name files of the real repository, which a bare
             tree of skill folders does not have.  The CLI passes ``True``.
+        min_variants: Minimum number of variant folders that must be present,
+            over all harnesses. Not counted towards ``min_skills``.
 
     Returns:
         All violations found across the repository, with any ``V00`` violation
-        first, then per-skill violations in skill-name order, then any ``V18``
-        violation, then any manifest violation.
+        first, then per-skill violations in skill-name order, then those of the
+        variants by harness and name, then any ``V21``, any ``V18`` and any
+        manifest violation.
     """
     skills_root = repo_root / SKILLS_DIRNAME
     skill_dirs = discover_skill_dirs(skills_root)
+    variant_dirs = discover_variant_dirs(repo_root)
 
     violations: list[Violation] = []
     if len(skill_dirs) < min_skills:
@@ -1715,10 +1960,24 @@ def validate_repository(
             )
         )
 
-    # ``discover_skill_dirs`` already sorts by name, so skills are validated
-    # (and their violations reported) in a stable, deterministic order.
-    for skill_dir in skill_dirs:
+    if len(variant_dirs) < min_variants:
+        violations.append(
+            Violation(
+                VARIANTS_DIRNAME,
+                None,
+                "V00",
+                f"Expected at least {min_variants} variant folder(s) under "
+                f"{VARIANTS_DIRNAME!r}, found {len(variant_dirs)}.",
+            )
+        )
+
+    # Both lists are already sorted, so skills are validated (and their
+    # violations reported) in a stable, deterministic order.
+    for skill_dir in (*skill_dirs, *variant_dirs):
         violations.extend(validate_skill(skill_dir, repo_root))
+
+    # Without a ``variants/`` folder this finds nothing, so it needs no switch.
+    violations.extend(check_variants(repo_root))
 
     # Shared passages span several skills, so they are compared once every
     # skill has been checked on its own.
@@ -1755,6 +2014,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=1,
         help="Minimum number of skill folders required under skills/.",
     )
+    parser.add_argument(
+        "--min-variants",
+        type=int,
+        default=0,
+        help="Minimum number of variant folders required under variants/<harness>/.",
+    )
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -1766,6 +2031,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         min_skills=args.min_skills,
         verify_manifests=True,
         verify_shared_text=True,
+        min_variants=args.min_variants,
     )
 
     for violation in violations:

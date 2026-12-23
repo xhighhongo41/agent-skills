@@ -755,6 +755,41 @@ def test_versions_index_rejects_a_path_like_name(tmp_path: Path) -> None:
     assert result.status is Status.FAIL
 
 
+def _write_variant_release_files(root: Path) -> Path:
+    """Add an Antigravity variant to the release files and return its ``SKILL.md``."""
+    _write_release_files(root)
+    skill_md = root / "variants" / "antigravity" / SKILL_NAME / "SKILL.md"
+    skill_md.parent.mkdir(parents=True)
+    skill_md.write_text(_skill_text(SKILL_NAME, "2.0.0"), encoding="utf-8")
+    manifests.write_manifests(root)
+    return skill_md
+
+
+def test_versions_variant_index_gets_a_row_after_the_skill_index(tmp_path: Path) -> None:
+    _write_variant_release_files(tmp_path)
+    results = check_version_declarations(tmp_path, VERSION)
+    assert [result.status for result in results] == [Status.PASS] * 6
+    assert results[2].detail.startswith("skills/index.json")
+    assert results[3].detail.startswith("variants/antigravity/index.json")
+
+
+def test_versions_variant_index_disagrees_with_skill_md(tmp_path: Path) -> None:
+    skill_md = _write_variant_release_files(tmp_path)
+    skill_md.write_text(_skill_text(SKILL_NAME, "2.0.1"), encoding="utf-8")
+    results = check_version_declarations(tmp_path, VERSION)
+    result = _starting(results, "variants/antigravity/index.json")
+    assert result.status is Status.FAIL
+    assert "2.0.0" in result.detail and "2.0.1" in result.detail
+    assert _starting(results, "skills/index.json").status is Status.PASS
+
+
+def test_versions_variant_index_missing(tmp_path: Path) -> None:
+    _write_variant_release_files(tmp_path)
+    (tmp_path / "variants" / "antigravity" / "index.json").unlink()
+    results = check_version_declarations(tmp_path, VERSION)
+    assert _starting(results, "variants/antigravity/index.json").status is Status.FAIL
+
+
 @pytest.mark.parametrize("readme", ["README.md", "README_ja.md"])
 def test_versions_one_readme_lacks_the_changelog_row(tmp_path: Path, readme: str) -> None:
     _write_release_files(tmp_path)

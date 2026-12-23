@@ -29,6 +29,7 @@ from manifests import (
     ManifestError,
     build_index,
     build_marketplace,
+    build_variant_index,
     check_manifests,
     collect_skill_digests,
     collect_skill_files,
@@ -36,6 +37,8 @@ from manifests import (
     manifest_targets,
     read_project_version,
     render,
+    variant_index_harnesses,
+    variant_index_relpath,
     write_manifests,
 )
 
@@ -60,6 +63,7 @@ def write_skill(
     compatibility: str | None = None,
     extra_files: dict[str, str] | None = None,
     raw_content: str | None = None,
+    parent: str = "skills",
 ) -> Path:
     """Materialise a minimal skill folder under ``repo_root/skills``.
 
@@ -80,11 +84,13 @@ def write_skill(
         raw_content: When given, used verbatim as ``SKILL.md``'s content,
             bypassing ``version`` entirely (used for malformed-frontmatter
             scenarios).
+        parent: Folder to create the skill folder in, relative to
+            ``repo_root``, such as ``variants/antigravity``.
 
     Returns:
         The skill directory path.
     """
-    skill_dir = repo_root / "skills" / name
+    skill_dir = repo_root / parent / name
     skill_dir.mkdir(parents=True, exist_ok=True)
     extra_files = extra_files if extra_files is not None else {}
 
@@ -859,6 +865,117 @@ def test_check_manifests_order_is_stable_and_by_manifest_path(tmp_path: Path) ->
     second = check_manifests(tmp_path)
     assert [m.rel_path for m in first] == [m.rel_path for m in second]
     assert [m.rel_path for m in first] == expected_order
+
+
+# --------------------------------------------------------------------------- #
+# Variant manifests (variants/<harness>/index.json)
+# --------------------------------------------------------------------------- #
+
+ANTIGRAVITY_INDEX = Path("variants") / "antigravity" / "index.json"
+
+
+def write_variant(repo_root: Path, name: str, harness: str = "antigravity", **kwargs) -> Path:
+    """Materialise a minimal variant declaring the harness of its folder."""
+    kwargs.setdefault("compatibility", harness)
+    return write_skill(repo_root, name, parent=f"variants/{harness}", **kwargs)
+
+
+def test_variant_index_relpath_sits_next_to_the_variants() -> None:
+    """The index has to share its folder with the skills, as ``skills/index.json`` does."""
+    assert variant_index_relpath("antigravity") == ANTIGRAVITY_INDEX
+
+
+def test_variant_index_harnesses_without_variants_is_empty(tmp_path: Path) -> None:
+    """No variant means no extra manifest, an empty harness folder included."""
+    build_repo(tmp_path)
+    assert variant_index_harnesses(tmp_path) == []
+    (tmp_path / "variants" / "antigravity").mkdir(parents=True)
+    assert variant_index_harnesses(tmp_path) == []
+
+
+def test_variant_index_harnesses_are_sorted_known_and_unique(tmp_path: Path) -> None:
+    """A folder that is not a harness key gets no manifest; V21 reports the folder."""
+    write_variant(tmp_path, "a-skill", "codex")
+    write_variant(tmp_path, "a-skill")
+    write_variant(tmp_path, "b-skill")
+    write_variant(tmp_path, "a-skill", "misc")
+    assert variant_index_harnesses(tmp_path) == ["antigravity", "codex"]
+
+
+def test_build_variant_index_has_the_same_shape_as_the_skill_index(tmp_path: Path) -> None:
+    """Order, fields and digests follow ``skills/index.json``."""
+    write_variant(tmp_path, "zeta-skill", version="2.0.0")
+    write_variant(tmp_path, "alpha-skill", extra_files={"references/a.md": "abc"})
+    write_variant(tmp_path, "codex-skill", "codex")
+    document = build_variant_index(tmp_path, "antigravity")
+    assert list(document) == ["skills"]
+    alpha, zeta = document["skills"]
+    assert list(alpha) == ["name", "version", "compatibility", "files", "sha256"]
+    assert (alpha["name"], alpha["version"]) == ("alpha-skill", "1.0.0")
+    assert alpha["compatibility"] == "antigravity"
+    assert alpha["files"] == ["SKILL.md", "references/a.md"]
+    assert list(alpha["sha256"]) == alpha["files"]
+    assert alpha["sha256"]["references/a.md"] == (
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    )
+    assert (zeta["name"], zeta["version"]) == ("zeta-skill", "2.0.0")
+
+
+def test_build_variant_index_missing_version_is_error(tmp_path: Path) -> None:
+    """A variant is refused for the same reasons as a skill."""
+    write_variant(tmp_path, "a-skill", version=None)
+    with pytest.raises(ManifestError, match="variants/antigravity/a-skill"):
+        build_variant_index(tmp_path, "antigravity")
+
+
+def test_skill_index_is_unaffected_by_variants(tmp_path: Path) -> None:
+    """Variants are not listed in ``skills/index.json``, not even OpenCode ones."""
+    build_repo(tmp_path)
+    before = build_index(tmp_path)
+    write_variant(tmp_path, "sample-skill", "opencode")
+    assert build_index(tmp_path) == before
+    assert variant_index_relpath("opencode") in {
+        path.relative_to(tmp_path) for path, _ in manifest_targets(tmp_path)
+    }
+
+
+def test_manifest_targets_add_one_index_per_harness_with_variants(tmp_path: Path) -> None:
+    """The variant indexes follow the skill index, in harness order."""
+    build_repo(tmp_path)
+    write_variant(tmp_path, "sample-skill", "codex")
+    write_variant(tmp_path, "sample-skill")
+    targets = manifest_targets(tmp_path)
+    assert [path.relative_to(tmp_path) for path, _ in targets] == [
+        INDEX_RELPATH,
+        ANTIGRAVITY_INDEX,
+        Path("variants") / "codex" / "index.json",
+        MARKETPLACE_RELPATH,
+    ]
+    assert targets[1][1] == render(build_variant_index(tmp_path, "antigravity"))
+
+
+def test_write_and_check_manifests_cover_the_variant_index(tmp_path: Path) -> None:
+    """Writing creates the index, and a later edit of the variant makes it stale."""
+    build_repo(tmp_path)
+    variant_dir = write_variant(tmp_path, "sample-skill")
+    assert tmp_path / ANTIGRAVITY_INDEX in write_manifests(tmp_path)
+    assert check_manifests(tmp_path) == []
+    (variant_dir / "SKILL.md").write_text(
+        (variant_dir / "SKILL.md").read_text(encoding="utf-8") + "more\n", encoding="utf-8"
+    )
+    assert [m.rel_path for m in check_manifests(tmp_path)] == [str(ANTIGRAVITY_INDEX)]
+
+
+def test_check_manifests_detects_an_index_left_without_variants(tmp_path: Path) -> None:
+    """Nothing generates that file any more, so it must go."""
+    build_repo(tmp_path)
+    variant_dir = write_variant(tmp_path, "sample-skill")
+    write_manifests(tmp_path)
+    (variant_dir / "SKILL.md").unlink()
+    variant_dir.rmdir()
+    (mismatch,) = check_manifests(tmp_path)
+    assert mismatch.rel_path == str(ANTIGRAVITY_INDEX)
+    assert "Must not exist" in mismatch.message
 
 
 # --------------------------------------------------------------------------- #
