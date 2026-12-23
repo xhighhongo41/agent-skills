@@ -11,8 +11,8 @@ found.  Every violation is reported before exiting so that a whole batch can be
 fixed in a single pass instead of one error per run.
 
 The conventions enforced here come from ``開発資料/v0.1実装計画.md`` section 4-5.
-Each check has a stable identifier (``V00``..``V19`` and ``V21``) so that a report
-line can be traced back to the requirement it protects.
+Each check has a stable identifier (``V00``..``V21``) so that a report line can be
+traced back to the requirement it protects.
 
 A skill that needs different content for one harness has a *variant*: a folder
 ``variants/<harness>/<name>/`` that replaces ``skills/<name>/`` there.  Variants
@@ -30,6 +30,9 @@ and always on from the CLI.
 ``V19`` applies the ``V11`` denylist to the rest of a skill's text files
 (references, scripts, ``agents/openai.yaml``), with the same ``compatibility``
 exemption.
+
+``V20`` keeps the files of a skill that Antigravity can load within what that
+harness returns from one read.
 
 ``V13``/``V14`` cover the generated install manifests rather than a single skill.
 They need the whole repository (a ``VERSION`` file and both manifests) to be
@@ -95,6 +98,17 @@ MAX_DESCRIPTION_CHARS = 300
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 
 MAX_BODY_LINES = 500
+
+#: Harness whose file reads are capped by the two limits below, as a key of
+#: :data:`KNOWN_HARNESSES`.
+READ_LIMIT_HARNESS = "antigravity"
+
+#: The most Antigravity returns from one read of a file.  It loads a skill with
+#: such a read, and says itself that content past the limit "risks being missed".
+#: Source: https://antigravity.google/docs/skills ("Size limits and token
+#: budgets"), read on 2026-12-23.
+MAX_READ_BYTES = 46_080
+MAX_READ_LINES = 800
 
 #: The machine-readable version marker that must appear in the skill body and
 #: agree with ``metadata.version``.
@@ -931,6 +945,49 @@ def check_auxiliary_denylist(doc: SkillDoc, repo_root: Path) -> list[Violation]:
     return violations
 
 
+def check_read_limits(doc: SkillDoc, repo_root: Path) -> list[Violation]:
+    """V20: every instruction file of a skill for Antigravity fits in one read.
+
+    Checked are ``SKILL.md`` and the files under ``references/``, against
+    :data:`MAX_READ_BYTES` and :data:`MAX_READ_LINES`.  A skill whose
+    ``compatibility`` leaves :data:`READ_LIMIT_HARNESS` out is never read there
+    and is not checked.
+
+    Args:
+        doc: The parsed ``SKILL.md`` of the skill.
+        repo_root: Repository root, used to build relative paths for reports.
+
+    Returns:
+        One violation per file over either limit, ``SKILL.md`` first and then in
+        path order.
+    """
+    declared = _declared_harnesses(doc)
+    if declared is not None and READ_LIMIT_HARNESS not in declared:
+        return []
+
+    references = (doc.directory / "references").rglob("*")
+    violations = []
+    for path in (
+        doc.directory / SKILL_FILENAME,
+        *sorted(path for path in references if path.is_file()),
+    ):
+        content = path.read_bytes()
+        line_count = len(content.splitlines())
+        if len(content) <= MAX_READ_BYTES and line_count <= MAX_READ_LINES:
+            continue
+        violations.append(
+            Violation(
+                str(path.relative_to(repo_root)),
+                None,
+                "V20",
+                f"{len(content)} bytes and {line_count} lines; "
+                f"{KNOWN_HARNESSES[READ_LIMIT_HARNESS]} reads at most {MAX_READ_BYTES} bytes "
+                f"and {MAX_READ_LINES} lines at once. Move content into another reference file.",
+            )
+        )
+    return violations
+
+
 def check_openai_yaml(doc: SkillDoc, repo_root: Path, *, required: bool = True) -> list[Violation]:
     """V12: the Codex UI metadata file exists and carries usable interface fields.
 
@@ -1467,6 +1524,15 @@ SHARED_TEXT_GROUPS: tuple[SharedTextGroup, ...] = (
         "skill-sync/references/contents.md",
         "register-external-skill/references/contents.md",
     ),
+    # The variant's own files differ from the common skill's; these three do not.
+    *(
+        SharedTextGroup.files(
+            f"skill-sync-variant-{name}",
+            f"skill-sync/references/{name}.md",
+            f"variants/antigravity/skill-sync/references/{name}.md",
+        )
+        for name in ("audit", "contents", "external")
+    ),
     SharedTextGroup.sections(
         "agent-table-section",
         "## 既知のエージェントのスキルディレクトリ",
@@ -1893,6 +1959,7 @@ def validate_skill(skill_dir: Path, repo_root: Path) -> list[Violation]:
     violations.extend(check_usage_declaration(doc))
     violations.extend(check_denylist(doc))
     violations.extend(check_auxiliary_denylist(doc, repo_root))
+    violations.extend(check_read_limits(doc, repo_root))
     harness = _variant_harness(skill_dir, repo_root)
     violations.extend(
         check_openai_yaml(doc, repo_root, required=harness in (None, OPENAI_YAML_HARNESS))

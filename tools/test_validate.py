@@ -1957,7 +1957,7 @@ def test_v18_check_defaults_to_the_registered_groups(tmp_path: Path) -> None:
     """Called without a table, V18 checks :data:`validate.SHARED_TEXT_GROUPS`."""
     violations = validate.check_shared_text(tmp_path)
     expected_paths = {
-        f"skills/{target.path}" for group in validate.SHARED_TEXT_GROUPS for target in group.targets
+        target.label for group in validate.SHARED_TEXT_GROUPS for target in group.targets
     }
     assert {v.path for v in violations} == expected_paths
     assert _check_ids(violations) == {"V18"}
@@ -2950,3 +2950,79 @@ def test_validate_repository_reports_manifest_violations_last(tmp_path: Path) ->
     assert checks[0] == "V00"
     assert checks[-1] == "V13"
     assert checks.index("V06") < checks.index("V13")
+
+
+# --------------------------------------------------------------------------- #
+# V20: files fit in one Antigravity read
+# --------------------------------------------------------------------------- #
+
+
+def _v20(violations: Sequence[Violation]) -> list[str]:
+    """Return the paths of the V20 violations, in report order."""
+    return [violation.path for violation in violations if violation.check == "V20"]
+
+
+def _pad_to(path: Path, size: int) -> None:
+    """Append ASCII to the file until it is exactly ``size`` bytes long."""
+    missing = size - path.stat().st_size
+    assert missing >= 0
+    with path.open("ab") as file:
+        file.write(b"x" * missing)
+
+
+@pytest.mark.parametrize(("extra", "expected"), [(0, []), (1, [f"skills/{DEFAULT_NAME}/SKILL.md"])])
+def test_v20_skill_md_byte_limit_is_inclusive(
+    tmp_path: Path, extra: int, expected: list[str]
+) -> None:
+    """Exactly 46,080 bytes still fit; one more does not."""
+    skill_dir = write_skill(tmp_path)
+    _pad_to(skill_dir / "SKILL.md", 46_080 + extra)
+    assert _v20(validate_skill(skill_dir, tmp_path)) == expected
+
+
+def test_v20_counts_bytes_not_characters(tmp_path: Path) -> None:
+    """Japanese text takes three bytes a character, and bytes are what is capped."""
+    skill_dir = write_skill(tmp_path, extra_files={"references/a.md": "あ" * 16_000})
+    assert _v20(validate_skill(skill_dir, tmp_path)) == [f"skills/{DEFAULT_NAME}/references/a.md"]
+
+
+@pytest.mark.parametrize(("lines", "is_reported"), [(800, False), (801, True)])
+def test_v20_reference_line_limit_is_inclusive(
+    tmp_path: Path, lines: int, is_reported: bool
+) -> None:
+    """The line limit holds for small files too, nested ones included."""
+    skill_dir = write_skill(tmp_path, extra_files={"references/deep/a.md": "x\n" * lines})
+    reported = _v20(validate_skill(skill_dir, tmp_path))
+    assert reported == ([f"skills/{DEFAULT_NAME}/references/deep/a.md"] if is_reported else [])
+
+
+def test_v20_other_folders_are_not_checked(tmp_path: Path) -> None:
+    """A script is run, not read as instructions."""
+    skill_dir = write_skill(tmp_path, extra_files={"scripts/a.py": "x = 1\n" * 900})
+    assert _v20(validate_skill(skill_dir, tmp_path)) == []
+
+
+@pytest.mark.parametrize(
+    ("compatibility", "is_checked"),
+    [("claude-code, codex, opencode", False), ("codex, antigravity", True)],
+)
+def test_v20_follows_the_declared_harnesses(
+    tmp_path: Path, compatibility: str, is_checked: bool
+) -> None:
+    """Only a skill that Antigravity can load has to respect its limits."""
+    skill_dir = write_skill(
+        tmp_path, compatibility=compatibility, extra_files={"references/a.md": "x" * 46_081}
+    )
+    assert bool(_v20(validate_skill(skill_dir, tmp_path))) is is_checked
+
+
+def test_v20_applies_to_variants(tmp_path: Path) -> None:
+    """A variant for Antigravity is checked like a skill."""
+    skill_dir = write_skill(
+        tmp_path,
+        compatibility="antigravity",
+        parent="variants/antigravity",
+        extra_files={"references/a.md": "x" * 46_081},
+    )
+    expected = [f"variants/antigravity/{DEFAULT_NAME}/references/a.md"]
+    assert _v20(validate_skill(skill_dir, tmp_path)) == expected

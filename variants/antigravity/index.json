@@ -1,0 +1,29 @@
+{
+  "skills": [
+    {
+      "name": "skill-sync",
+      "version": "2.3.0",
+      "compatibility": "antigravity",
+      "files": [
+        "SKILL.md",
+        "references/antigravity.md",
+        "references/audit.md",
+        "references/contents.md",
+        "references/external.md",
+        "references/listing.md",
+        "references/settings.md",
+        "references/troubleshooting.md"
+      ],
+      "sha256": {
+        "SKILL.md": "7e1c4f678d0dbc69d31e6cf8a12423eecee4dc46779ff1a8095c6ac1e41995e9",
+        "references/antigravity.md": "99b815491646bf402ed816118c5c9523fcc08df35f3590b9d9adc66e61f38a96",
+        "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
+        "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f",
+        "references/external.md": "362bd7c217020d5b002c1c75f653e8f7b75fae0aa7f3db0fed000e636fba2895",
+        "references/listing.md": "84d0e75488287c665ba30ab8b3626552c672a76b736cfc79753ce60b43061919",
+        "references/settings.md": "14c167a624d19acc38b82a27dee74769e4a5b9d3f3ea54e17b097cc2dd790de3",
+        "references/troubleshooting.md": "65b4e1f237b7f404156f91e6fec975c7335c714cc48715d5f3fe7320202c2513"
+      }
+    }
+  ]
+}

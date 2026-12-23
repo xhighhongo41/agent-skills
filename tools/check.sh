@@ -16,7 +16,7 @@ cd "$repo_root"
 # quietly shrinking the release.
 expected_skills=15
 # The same for the variants under variants/<harness>/, counted separately.
-expected_variants=0
+expected_variants=1
 
 # Use uv when it is on PATH: it resolves the dependencies into a throwaway
 # environment without installing anything into the user's Python, and it avoids
@@ -41,7 +41,7 @@ run() {
 run "${ruff_cmd[@]}" check .
 run "${ruff_cmd[@]}" format --check .
 run "${python_cmd[@]}" -m pytest tools/ -q
-# Covers the skills and their variants (V00..V12, V15..V19, V21) and the generated
+# Covers the skills and their variants (V00..V12, V15..V21) and the generated
 # install manifests (V13/V14).
 run "${python_cmd[@]}" tools/validate.py \
     --min-skills "$expected_skills" --min-variants "$expected_variants"

@@ -139,7 +139,8 @@
     },
     {
       "name": "skill-sync",
-      "version": "2.2.0",
+      "version": "2.3.0",
+      "compatibility": "claude-code, codex, opencode",
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
@@ -148,7 +149,7 @@
         "references/external.md"
       ],
       "sha256": {
-        "SKILL.md": "9f41cbcb02e426448dce46ff7991c62b7c7ab601931e4d5ca48c75bab5c91536",
+        "SKILL.md": "aab1b76b9ad9db5343306d5ff58ffa881116d7d21fae4e97f4835a27fdbfacf8",
         "agents/openai.yaml": "6f9807ace0866ccbc9d44f62b3b8172ba821d4cd6c675700e9249ed8a8e5eb26",
         "references/audit.md": "a02d51565ccef1e129e418d5a59ca5ebf71804c9e7e515abd8c79966f7e8cad1",
         "references/contents.md": "481f39f72d8caa98f6a68b8bcb4f604b417a95a2437389325c6769815f4fe87f",
