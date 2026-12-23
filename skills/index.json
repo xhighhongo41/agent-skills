@@ -13,12 +13,12 @@
         "scripts/exclusive.py"
       ],
       "sha256": {
-        "SKILL.md": "e77cdd138d7ca4894244eb24e880bc41fd382f039472b8e11b74fe15d8479483",
+        "SKILL.md": "3305498cebeff2acda484edf1b67ab82d642adde48b66599698f9221b6588cba",
         "agents/openai.yaml": "46b6cc221f7de894bd46a4d9c003329d0c39ee2db9069860ac2d5071718eccb4",
-        "references/brief.md": "c5992401f6bbd8af40d9c1154e37a824dce9e7425dc47af868a991f3ecdb0664",
+        "references/brief.md": "5d765bdca361c5353b8f0c06faeb2c43f3783366afc2ce6b6d73c63d0a52af29",
         "references/criteria.md": "50bc1ad216d399710156c625027951b85704e0261da7e29354fcc465ab1ca707",
         "references/exclusive.md": "1433166142112f98333cb666c2314b31c1dd4667978de5b16d47610a09c48034",
-        "references/git.md": "5c5d94beb8041535f0175f62c05a7751f709b4500bc075af223814f87859157c",
+        "references/git.md": "89f45553c40ede9c7bbb150fcf6615b063d932d5c2dfbeb56ac5eade0792ac5d",
         "scripts/exclusive.py": "311ee3f649d5bc7c64f98c5bd48f4c535c1078238b76bcd47ad4743607da61d9"
       }
     },
