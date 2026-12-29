@@ -1927,6 +1927,11 @@ def test_v18_registered_groups_cover_the_shared_passages() -> None:
     expected = {
         frozenset(("## 版の状態の見分け方", path) for path in version_skills),
         frozenset(("## 申し送りの扱い", path) for path in version_skills),
+        frozenset(("## 非公開ファイルの扱い", path) for path in version_skills),
+        frozenset(
+            (None, path.replace("SKILL.md", "references/private-files.md"))
+            for path in version_skills
+        ),
         frozenset(
             (None, f"{skill}/references/audit.md")
             for skill in ("skill-sync", "register-external-skill")

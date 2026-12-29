@@ -1514,6 +1514,19 @@ SHARED_TEXT_GROUPS: tuple[SharedTextGroup, ...] = (
         "version-implement/SKILL.md",
         "version-release/SKILL.md",
     ),
+    SharedTextGroup.sections(
+        "private-files-section",
+        "## 非公開ファイルの扱い",
+        "version-start/SKILL.md",
+        "version-implement/SKILL.md",
+        "version-release/SKILL.md",
+    ),
+    SharedTextGroup.files(
+        "private-files-reference",
+        "version-start/references/private-files.md",
+        "version-implement/references/private-files.md",
+        "version-release/references/private-files.md",
+    ),
     SharedTextGroup.files(
         "audit-reference",
         "skill-sync/references/audit.md",
