@@ -10,7 +10,7 @@ The exit code is 0 when every check passes and 1 when at least one violation is
 found.  Every violation is reported before exiting so that a whole batch can be
 fixed in a single pass instead of one error per run.
 
-The conventions enforced here come from ``開発資料/v0.1実装計画.md`` section 4-5.
+The conventions enforced here are the ones this repository sets for its skills.
 Each check has a stable identifier (``V00``..``V21``) so that a report line can be
 traced back to the requirement it protects.
 
